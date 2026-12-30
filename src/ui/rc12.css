@@ -1,0 +1,111 @@
+/* 1.0.0-rc.12 — Organização, conforto de toque no celular, proteção do modo Desenho,
+   animação direta sem abrir Propriedades a todo momento e Marionete mais útil. */
+
+/* ───────── 1. Proteção do modo Desenho (Auto Key pausado) ───────── */
+.drawAutoPaused{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r,3px);border:1px solid color-mix(in srgb,var(--c-shape,#b55d00) 42%,var(--line));background:color-mix(in srgb,var(--c-shape,#b55d00) 11%,var(--panel));color:var(--ink);font-size:11px;font-weight:600;white-space:nowrap;flex:none}
+.drawAutoPaused svg{color:var(--c-shape,#b55d00);flex:none}
+.drawSafeBanner{display:flex;align-items:center;gap:7px;padding:7px 10px;background:color-mix(in srgb,var(--c-shape,#b55d00) 10%,var(--panel2));border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.3;color:var(--ink)}
+.drawSafeBanner svg{color:var(--c-shape,#b55d00);flex:none}
+.drawSafeStageBadge{position:absolute;left:8px;top:calc(8px + var(--pup-t,0px));z-index:6;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:var(--r,3px);border:1px solid color-mix(in srgb,var(--c-shape,#b55d00) 40%,var(--line));background:color-mix(in srgb,var(--panel) 92%,transparent);color:var(--ink);font-size:11px;font-weight:600;pointer-events:none}
+.drawSafeStageBadge svg{color:var(--c-shape,#b55d00)}
+.drawStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 10px;min-height:24px;border-top:1px solid var(--line);background:var(--panel2);font-size:11.5px;color:var(--mute)}
+.drawStatus>span:first-child{font-weight:600;color:var(--ink)}
+.drawStatus>b{color:var(--accent);font-weight:650}
+
+/* ───────── 2. Barra de vista ultra-compacta no celular ───────── */
+.vtoolsCompact{position:absolute;top:calc(8px + var(--pup-t,0px));right:8px;z-index:6;display:flex;flex-direction:column;gap:2px;padding:2px;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--line);border-radius:var(--r,3px);box-shadow:0 2px 8px rgba(0,0,0,.14)}
+.vtoolsCompact .ib.sm{width:36px;height:36px;min-width:36px;min-height:36px}
+.stageArea[data-busy] .vtoolsCompact,
+.stageArea[data-lens] .vtoolsCompact{opacity:0;pointer-events:none;transition:opacity .1s}
+
+/* ───────── 3. QuickBar compacta numa única fila no celular ───────── */
+@media(max-width:899px){
+  .quickBar.quickCompact{flex-wrap:nowrap!important;gap:2px;padding:3px;width:max-content;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+  .quickBar.quickCompact::-webkit-scrollbar{display:none}
+  .quickBar.quickCompact>button{flex:0 0 40px;width:40px;min-width:40px;height:40px}
+  .quickBar.quickCompact .barFold{flex:0 0 30px;width:30px;min-width:30px}
+}
+
+/* ───────── 4. HUD leve durante manipulação direta no palco ───────── */
+.stageHud{position:absolute;left:50%;top:calc(10px + var(--pup-t,0px));transform:translateX(-50%);z-index:9;display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:var(--r,3px);border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none;white-space:nowrap}
+.stageHud b{font-weight:700}
+.stageHud em{font-style:normal;font-size:11px;color:var(--mute)}
+.stageHud em.keyed{color:var(--c-cam);font-weight:700}
+
+/* ───────── 5. Barra contextual de animação rápida (AnimBar) ───────── */
+.animBarWrap{position:relative;flex:none;background:var(--panel);border-top:1px solid var(--line)}
+.animBar{display:flex;align-items:center;gap:4px;padding:3px 6px;min-height:40px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;overscroll-behavior-x:contain;border:0;background:transparent}
+.animBar::-webkit-scrollbar{display:none}
+.animChip{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;min-width:34px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r,3px);background:var(--panel2);color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;touch-action:manipulation;font-variant-numeric:tabular-nums}
+.animChip:hover{border-color:var(--accent)}
+.animChip.active{background:color-mix(in srgb,var(--accent) 16%,var(--panel));border-color:var(--accent);color:var(--accent)}
+.animChip.accent{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent)}
+.animChip.key{border-color:color-mix(in srgb,var(--c-cam) 45%,var(--line));color:var(--c-cam)}
+.animChip.key.on{background:var(--c-cam);border-color:var(--c-cam);color:#fff}
+
+/* Popover flutuante de slider rápido (não cobre o palco) */
+.animQuickPop{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);margin:0 auto;max-width:380px;z-index:25;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r,4px);box-shadow:0 6px 20px rgba(0,0,0,.22)}
+.animQuickPopHead{display:flex;align-items:center;gap:6px}
+.animQuickPopHead b{font-size:12.5px;font-weight:700;color:var(--ink)}
+.animQuickPopHead output{margin-right:auto;font-size:13px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.animQuickPopHead .btn.sm{height:30px;min-height:30px;padding:0 8px}
+.animQuickPopBody{display:flex;align-items:center;gap:6px}
+.animQuickPopBody input[type=range]{flex:1;height:36px;accent-color:var(--accent);touch-action:none}
+.animQuickPopBody .btn.sm{height:34px;min-height:34px;min-width:44px;padding:0 6px;font-variant-numeric:tabular-nums}
+.animQuickHint{font-size:11px;color:var(--mute);line-height:1.25}
+
+/* ───────── 6. Marionete mais útil e informativa ───────── */
+.pupKeyDot{font-style:normal;font-size:10px;color:var(--c-cam);margin-left:2px;line-height:1}
+.pupChip[data-sel] .pupKeyDot{color:#fff}
+.pupSheet{position:relative}
+.pupSheetBody{height:auto!important;min-height:68px;padding:1px 0}
+.pupPullRich,.pupEmptyTools{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pupMetaRow{display:flex;align-items:center;gap:6px;padding:0 2px;min-height:20px}
+.pupStat{font-size:12px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pupBadge{margin-left:auto;font-size:10.5px;font-weight:650;padding:1px 6px;border-radius:var(--r,3px);border:1px solid var(--line);background:var(--panel2);color:var(--mute);white-space:nowrap}
+.pupBadge.keyed{background:color-mix(in srgb,var(--c-cam) 14%,var(--panel));border-color:color-mix(in srgb,var(--c-cam) 45%,var(--line));color:var(--c-cam)}
+.pupBadge.safe{background:color-mix(in srgb,var(--c-shape,#b55d00) 12%,var(--panel));border-color:color-mix(in srgb,var(--c-shape,#b55d00) 40%,var(--line));color:var(--ink)}
+.pupQuickRow{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:1px 0;overscroll-behavior-x:contain}
+.pupQuickRow::-webkit-scrollbar{display:none}
+.pupMini{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:36px;min-width:36px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r,3px);background:var(--panel2);color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;touch-action:manipulation;cursor:pointer}
+.pupMini.active{background:color-mix(in srgb,var(--accent) 16%,var(--panel));border-color:var(--accent);color:var(--accent)}
+.pupMini.accent{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent)}
+.pupMini.key{border-color:color-mix(in srgb,var(--c-cam) 45%,var(--line));color:var(--c-cam)}
+.pupMini.key.on{background:var(--c-cam);border-color:var(--c-cam);color:#fff}
+.pupTrayRich{display:flex;align-items:flex-end;gap:5px;min-width:0}
+.pupTrayRich>.pupTrayDocked{flex:1;min-width:0}
+.pupTrayQuick{display:flex;flex-direction:column;gap:4px;flex:none}
+.pupTrayQuick .pupMini{height:30px;min-width:34px;padding:0 6px}
+.pupEmptyTools .pupSheetHint{text-align:left;padding:0 2px;font-size:12px}
+.pupTlStatus{display:inline-flex;align-items:center;gap:6px;padding:0 6px;font-size:12px;white-space:nowrap;min-width:0}
+.pupTlStatus b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.pupTlStatus em{font-style:normal;font-size:11.5px;color:var(--mute)}
+.pupTlStatus em.keyed{color:var(--c-cam);font-weight:700}
+
+/* ───────── 7. Ganho de espaço vertical no canvas mobile e timeline limpa ───────── */
+@media(max-width:899px){
+  /* timeReadout duplica Quadro X/Y já visível no transporte: ocultar no celular devolve +24px ao palco */
+  .studio .timeReadout{display:none}
+  .studio .compactVA .partBar{min-height:36px;padding:2px 4px}
+  .studio .compactVA .partBar button:not(.ib){height:34px;min-height:34px}
+  .studio .compactVA .partBar .ib{min-height:34px;height:34px}
+  /* Scrubber mais compacto no celular: mantém o toque confortável sem roubar altura da arte */
+  .studio .compactVA .timeNav [role=slider]{height:28px!important;margin:0 10px!important}
+  .studio .compactVA .timeNav [role=slider]>div:nth-child(1),
+  .studio .compactVA .timeNav [role=slider]>div:nth-child(2){top:12px!important}
+  .studio .compactVA .timeNav [role=slider]>div:last-child{top:4px!important;height:18px!important}
+  .studio .compactVA .timeNav [role=slider]>span{display:none}
+  /* Faixa de quadros mais enxuta em altura, mantendo 44px de largura para o polegar */
+  .studio .compactVA .strip>div{height:38px!important}
+  .studio .compactVA .strip button{height:36px;line-height:15px;font-size:12px}
+  .studio .compactVA .strip span{font-size:13px;line-height:12px}
+}
+@media(max-width:479px){
+  .studio .transport .frameFps{display:none}
+  .studio .transport .frameBox .inp{width:36px!important}
+  .studio .transport{gap:1px!important}
+}
+@media(min-width:900px){
+  .animBar{min-height:34px;padding:2px 8px}
+  .animChip{height:26px;font-size:11.5px;padding:0 8px}
+}

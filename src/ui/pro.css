@@ -1,0 +1,375 @@
+/* ==========================================================================
+   Vetorano: camada profissional.
+   Superfícies planas, linhas de 1px, cantos de 3px, densidade de secretária.
+   Carregada por último; cores, fonte e marca continuam a ser as da identidade.
+   ========================================================================== */
+
+:root{--r:3px;--shadow:0 4px 14px rgba(18,18,20,.16)}
+:root[data-theme=light]{
+  --bg:color-mix(in srgb,var(--fill) 5%,#ececec);--workspace:var(--panel);--soft:color-mix(in srgb,var(--fill) 4%,#f2f2f2);
+  --panel:color-mix(in srgb,var(--fill) 2%,#fafafa);--panel2:color-mix(in srgb,var(--fill) 7%,#ededed);--panel3:#fff;--head:color-mix(in srgb,var(--fill) 4%,#f2f2f2);
+  --line:color-mix(in srgb,var(--fill) 9%,#d6d6d6);--ink:color-mix(in srgb,var(--fill) 9%,#202020);--mute:color-mix(in srgb,var(--fill) 10%,#5c5c5c);--muted-2:var(--mute);
+  --canvas:color-mix(in srgb,var(--fill) 3%,#d6d6d6);
+}
+:root[data-theme=dark]{
+  --bg:color-mix(in srgb,var(--fill) 5%,#111);--workspace:color-mix(in srgb,var(--fill) 5%,#181818);--soft:var(--panel);
+  --panel:color-mix(in srgb,var(--fill) 6%,#1f1f1f);--panel2:color-mix(in srgb,var(--fill) 10%,#2b2b2b);--panel3:color-mix(in srgb,var(--fill) 4%,#161616);--head:color-mix(in srgb,var(--fill) 5%,#191919);
+  --line:color-mix(in srgb,var(--fill) 10%,#393939);--ink:#e8e8e8;--mute:#a6a6a6;--canvas:color-mix(in srgb,var(--fill) 3%,#131313);
+}
+:root:is([data-theme=navy],[data-theme=amoled]){--head:var(--panel3)}
+
+/* ---------- Base ---------- */
+body :is(.modal,.pop,.toast,.iconTip,.drawToolMenu,.toolFly,.nameDialog,.toolFly button,.drawToolMenu button,.modal button,.pop button){border-radius:3px!important}
+.atelier,.studio,.modal,.pop{letter-spacing:0}
+:is(button,a,summary,[role=tab]):focus-visible{outline:2px solid var(--accent)!important;outline-offset:1px!important}
+.studio :is(button,select):focus-visible{outline-offset:-2px!important}
+.btn,.desk-button{box-shadow:none}
+.btn:hover{border-color:var(--mute);background:var(--panel2)}
+.btn.pri:hover{background:var(--fill);border-color:var(--fill);filter:brightness(1.1)}
+.btn.pri{border-color:var(--fill)}
+
+/* ---------- Início ---------- */
+.atelier{--edge:max(24px,calc((100vw - 1280px)/2));font-size:13px}
+.atelier .desk-header{height:46px;background:var(--panel);gap:0}
+.desk-brand{gap:8px;margin-right:18px;padding-right:18px}
+.desk-brand span,.editor-brand span{font-size:14px;letter-spacing:-.01em}
+.atelier .desk-header nav{gap:2px}
+.atelier .desk-header nav button{font-size:13px;font-weight:500;padding:0 11px;gap:6px}
+.atelier .desk-header nav button.active{font-weight:600;color:var(--ink)}
+.atelier .desk-header nav button:not(.active):hover{color:var(--ink)}
+.atelier .desk-header nav button::after{height:2px;border-radius:0;transition:none}
+.header-utils{gap:2px;margin-right:-7px}
+.desk-icon{width:30px;height:30px}
+.atelier .desk-icon:hover{background:var(--panel2);color:var(--ink)}
+.atelier .desk-content,.atelier .content-home{padding-top:24px;padding-bottom:28px;animation:none}
+.atelier :is(.greeting,.page-heading){display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 16px}
+.greeting h2,.page-heading h2{font-size:22px;font-weight:650;letter-spacing:-.015em;line-height:1.25;margin:0 0 2px}
+.greeting p,.page-heading p,.greeting>div>p,.page-heading>div>p{font-size:13px;line-height:1.45;color:var(--mute);letter-spacing:0}
+.atelier .start-actions{margin:0;gap:8px;flex-wrap:nowrap}
+.atelier .desk-button{min-height:32px;height:32px;padding:0 12px;font-size:13px;font-weight:600;letter-spacing:0;gap:7px;border-color:var(--line);transition:none;background:var(--panel3)}
+.atelier .desk-button:hover{background:var(--panel2);border-color:var(--mute)}
+.atelier .desk-button.primary{background:var(--fill);border-color:var(--fill)}
+.desk-button:active{transform:none}
+.desk-button kbd{margin-left:4px;border:0;font-size:11px;opacity:.75;min-width:0}
+
+.formats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);background:var(--panel3);border-radius:3px;overflow:hidden}
+.formats button{display:flex;align-items:center;gap:12px;padding:10px 14px;text-align:left;border-radius:0!important;border-right:1px solid var(--line);min-width:0}
+.formats button:last-child{border-right:0}
+.formats button:hover{background:var(--panel2)}
+.formats button:focus-visible{outline-offset:-2px!important}
+.formats strong{display:block;font-size:13px;font-weight:600}
+.formats small{display:block;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.fmtBox{width:28px;height:28px;display:grid;place-items:center;flex:none}
+.fmtBox i{border:1.5px solid var(--brand);background:var(--brand-wash)}
+
+.atelier .recent-section,.atelier .featured-section{margin-top:26px;padding-top:0;border:0}
+.atelier .section-heading{margin-bottom:8px;min-height:24px}
+.atelier .section-heading h3{font-size:14px;font-weight:650;letter-spacing:0}
+.text-action{font-size:12px;min-height:24px}
+.text-action:hover svg{transform:none}
+.none-yet{padding:14px;background:var(--panel3);border:1px solid var(--line)}
+.project-list{border:1px solid var(--line);background:var(--panel3);border-radius:3px}
+.project-cols{display:none}
+.project-row{padding:6px 8px;gap:4px}
+.project-row:last-child{border-bottom:0}
+.project-row:hover{background:var(--panel2)}
+.project-open:hover strong{color:inherit}
+.project-thumb{width:56px}
+.project-title strong{font-size:13px;font-weight:600;letter-spacing:0}
+.project-title small{font-size:12px;margin-top:1px}
+.project-date{font-size:12px}
+.project-row .pc{display:none}
+@media(min-width:761px){
+  .project-cols,.project-open{display:grid;grid-template-columns:56px minmax(0,1fr) 112px 72px 140px 116px 78px;gap:12px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+  .project-cols{padding:0 42px 0 8px;height:28px;color:var(--mute);border-bottom:1px solid var(--line);background:var(--head)}
+  .project-cols .cName{grid-column:1/3}
+  .project-row .pc{display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .project-meta{display:none!important}
+  .project-date{text-align:left}
+  .project-list .num{text-align:right}
+}
+@media(min-width:761px) and (max-width:900px){.project-cols,.project-open{grid-template-columns:56px minmax(0,1fr) 96px 56px 100px 100px 64px;gap:8px}}
+
+.atelier .template-tile{border-radius:3px;background:var(--panel3);transition:none}
+.atelier .template-tile:hover,.atelier .template-tile:active{transform:none;box-shadow:none;border-color:var(--accent)}
+.atelier .template-tile:hover .tile-art>img{transform:none}
+.tile-art{border-radius:0;border-bottom:1px solid var(--line)}
+.atelier .tile-content{padding:8px 10px!important;min-height:0!important}
+.atelier .tile-content strong{font-size:13px;font-weight:600;letter-spacing:0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-content>span{justify-content:space-between;font-size:12px;margin-top:1px}
+.tile-content time{font-variant-numeric:tabular-nums}
+.atelier .template-grid{gap:12px}
+.desk-filters{gap:8px;margin:0 0 14px}
+.desk-filters label,.desk-filters select{height:32px;min-height:32px;background:var(--panel3)}
+.desk-filters input,.desk-filters select{font-size:13px}
+.atelier .model-download{font-size:12px}
+.atelier .guide-link{margin-top:24px;padding:12px 0 0;font-size:13px;gap:10px}
+.atelier .guide-link{border-radius:0!important}
+.guide-icon{width:20px;height:28px;background:transparent}
+.guide-link:hover>svg{transform:none}
+.guide-link small{font-size:12px}
+.atelier .desk-footer{height:30px;min-height:30px;background:var(--panel);font-size:12px}
+.desk-footer button{font-size:12px;min-height:26px}
+.edition{height:30px;font:500 12px "DM Sans",Arial,sans-serif;letter-spacing:0}
+.edition button{width:26px;height:26px}
+.edition button svg{width:14px;height:14px}
+.edition[data-open=false] svg{animation:none}
+@media(min-width:1180px){.catalog-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.busy-overlay{background:rgba(18,18,20,.32);backdrop-filter:none}
+.busy-overlay>div{border-radius:3px;padding:14px 20px;border:1px solid var(--line);box-shadow:var(--shadow);font-size:13px}
+
+/* ---------- Diálogos, menus e avisos ---------- */
+.modal-bg{background:rgba(18,18,20,.46);backdrop-filter:none}
+.modal{animation:none;box-shadow:0 10px 32px rgba(18,18,20,.26);background:var(--panel)}
+.modal>.mh{height:40px;min-height:40px;padding:0 6px 0 16px;font-size:14px;font-weight:650;letter-spacing:0;background:var(--head)}
+.modal>.mb{padding:16px}
+.modal>.mf{padding:10px 16px;background:var(--head)}
+.step-label{font:500 12px "DM Sans",Arial,sans-serif;letter-spacing:0;text-transform:none;color:var(--mute);margin-bottom:12px;gap:4px}
+.step-label span{height:2px;border-radius:0;background:var(--line)}
+.step-label span:nth-child(2){margin-right:6px}
+.release-intro strong{letter-spacing:0}
+.pop{box-shadow:var(--shadow)}
+.pop>.btn:hover{background:var(--panel2)!important}
+.toast{box-shadow:var(--shadow);font-size:13px;border:0!important;background:var(--ink);color:var(--panel)}
+.toast.err{background:#a3271d;color:#fff}
+.iconTip{box-shadow:none;border-color:transparent}
+.nameDialog{box-shadow:0 10px 32px rgba(18,18,20,.26);font-size:13px;padding:16px}
+.nameDialog::backdrop{background:rgba(18,18,20,.46)}
+.prefs [role=tab]{font-size:13px;min-height:38px;border-bottom-width:2px;font-weight:500}
+.prefs [aria-selected=true]{background:transparent;font-weight:650}
+.prefs section{padding:0 16px}
+.preference{padding:11px 0;font-size:13px}
+.preference small{font-size:12px}
+@media(pointer:fine){
+  .modal .btn{min-height:30px;height:30px}
+  .modal .inp{min-height:30px;height:30px;font-size:13px}
+  .modal textarea.inp{height:auto}
+  .modal .seg button{min-height:28px;height:28px}
+  .modal .option-row{min-height:36px}
+  .quickClose{display:none}
+  .quickMenu .btn{min-height:28px;padding:4px 10px;font-weight:450}
+  .pop>.btn{min-height:28px}
+  .preference .inp,.prefSlider{min-height:30px}
+  .prefSlider input{height:28px}
+  .preference input[type=checkbox]{width:16px;height:16px;margin:4px}
+  .prefColors>*{width:26px;height:26px}
+  .nameDialog input,.nameDialog button{height:32px;font-size:13px}
+}
+
+/* ---------- Estúdio: comum ---------- */
+.studio .editor-heading,.studio .modes,.studio .panelTabs,.studio .bar{background:var(--panel)}
+.studio.app .stageCanvas{background-color:var(--canvas)!important;background-image:none!important}
+.studio .ph{background:var(--head);letter-spacing:0;text-transform:none;font-size:12px;height:28px;padding-inline:10px;color:var(--ink)}
+.studio .sect>summary,.studio .sect[open]>summary{background:var(--head);font-size:12px;min-height:28px;padding-inline:10px}
+.studio :is(.vtools,.vtoolsTab,.colorEditor,.mobilePanel){border-radius:3px;box-shadow:none}
+.studio .vtoolsTab{border-radius:3px 0 0 3px}
+.studio .compactVA{margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.studio .compactVA :is(.partBar button:not(.ib),.pmodes button,.pvalues button,.pvalues input,.pad){border-radius:3px}
+.studio .strip button{border-radius:0}
+.studio .ib.on{background:var(--brand-wash);border-color:transparent;box-shadow:none;color:var(--brand)}
+.studio [role=toolbar] .ib.on{background:var(--fill);color:#fff;border-color:var(--fill)}
+.studio .drawToolItems .ib.on{box-shadow:none;border-color:var(--fill)}
+.studio .modes .modeb.on{background:transparent;color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent);border-bottom-color:transparent}
+.studio .panelTabs .ib[aria-pressed=true]{background:transparent;color:var(--ink);border-radius:0!important;box-shadow:inset 0 -2px 0 var(--accent)}
+.studio .timeReadout{color:var(--mute)}
+.studio .timeReadout b{color:var(--ink);font-weight:600}
+.timeCode{display:none}
+
+/* ---------- Barra de menus ---------- */
+.menubar{display:flex;align-self:stretch;align-items:center;flex:none}
+.mbMenu{position:relative;height:100%;display:flex;align-items:center}
+.mbTop{height:26px;padding:0 9px;font-size:13px;font-weight:450;white-space:nowrap}
+.mbTop:hover,.mbTop[aria-expanded=true]{background:var(--panel2)}
+.mbDrop{position:absolute;top:100%;left:0;z-index:90;min-width:252px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:3px;box-shadow:var(--shadow)}
+.mbDrop button{display:grid;grid-template-columns:18px 1fr auto;align-items:center;width:100%;height:26px;padding:0 8px 0 4px;text-align:left;font-size:13px;white-space:nowrap}
+.mbDrop button:focus{outline:0!important;background:var(--fill);color:#fff}
+.mbDrop button:focus kbd{color:inherit}
+.mbDrop button:disabled{opacity:.42;cursor:default}
+.mbDrop .danger:not(:focus){color:var(--danger)}
+.mbDrop i{font-style:normal;text-align:center;font-size:11px}
+.mbDrop kbd{font:inherit;font-size:12px;color:var(--mute);padding-left:28px}
+.mbDrop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+
+/* ---------- Barra de estado ---------- */
+.statusBar{flex:none;height:24px;display:flex;align-items:stretch;background:var(--head);border-top:1px solid var(--line);font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.statusBar>span{display:flex;align-items:center;padding:0 10px;border-right:1px solid var(--line)}
+.statusBar>.sbSel{border-right:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.statusBar>.sbGap{flex:1}
+.statusBar .sbTool{color:var(--ink)}
+.statusBar .sbTool b{color:var(--accent);font-weight:600;white-space:pre}
+.statusBar>.sbZoom{border-right:0;padding:0 2px}
+.sbZoom button{width:22px;height:20px}
+.sbZoom .sbPct{width:46px;text-align:center}
+.sbZoom button:hover{background:var(--panel2);color:var(--ink)}
+
+/* ---------- Estúdio: secretária ---------- */
+@media(min-width:900px){
+  .studio .editor-heading{height:38px;padding:0 8px 0 6px;gap:4px;position:relative;z-index:30}
+  .studio .editor-brand{width:32px;height:30px;justify-content:center;color:var(--brand)}
+  .studio .editor-brand:hover{background:var(--panel2)}
+  .studio .editor-divider{height:16px;margin:0 8px}
+  .crumb{font-size:13px;color:var(--mute);height:26px;white-space:nowrap}
+  .crumb:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  .crumbSep{font-style:normal;color:var(--mute);opacity:.6;margin:0 3px}
+  .studio .project-name{font-size:13px;font-weight:600;height:26px;flex:0 1 auto}
+  .studio .editor-actions{gap:2px;flex:none}
+  .editor-save-state{font-size:12px;margin-right:8px}
+  .studio .editor-export{height:26px;min-height:26px;padding:0 12px;margin:0 0 0 8px;font-size:13px;font-weight:600}
+  .studio .editor-actions .ib.sm{width:28px;height:28px}
+
+  .studio .studio-modebar{height:34px;padding:0 8px 0 0;gap:8px;background:var(--head)}
+  .studio .studio-modebar .desktopModes{gap:0}
+  .studio .studio-modebar .modeb{height:33px;padding:0 13px;border-radius:0!important;font-size:12px;font-weight:500;color:var(--mute);border-right:1px solid var(--line)}
+  .studio .studio-modebar .modeb span{font-size:12px}
+  .studio .studio-modebar .modeb:hover{color:var(--ink);background:var(--panel2)}
+  .studio .studio-modebar .modeb.on{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+  .studio .studio-modebar .modeb svg{width:14px;height:14px}
+  .studio .studio-modebar .view-group{gap:2px}
+  .studio .studio-modebar .view-group>.ib.sm{width:26px;height:26px}
+  .studio .studio-modebar .view-group>.btn{height:24px;padding:0 9px;font-size:12px;margin:0 2px}
+  .studio .studio-shot{height:24px;font-size:12px;width:clamp(120px,13vw,200px);background:var(--panel3)}
+
+  .studio .desktop-toolrail{width:41px;background:var(--panel)}
+  .studio .desktop-toolrail>.bar{padding:5px 3px;gap:2px}
+  .studio .desktop-toolrail>.bar>div[style*="width: 1px"]:first-child{display:none}
+  .studio .desktop-toolrail .ib,.studio .desktop-toolrail .drawToolItems .ib,.studio .desktop-toolrail .moreTools .ib{width:34px;height:32px;min-height:32px}
+
+  .studio .studioInspector{overflow:hidden!important;width:41px}
+  .studio .panelTabs:not(.rail){min-height:33px;height:33px;padding:0;justify-content:flex-start;background:var(--head)}
+  .studio .panelTabs:not(.rail) .ib{height:32px;min-height:32px;width:34px;flex:none;border:0}
+  .studio .panelTabs:not(.rail) .ib[aria-pressed=true]{width:auto;padding:0 10px;gap:6px;background:var(--panel);box-shadow:inset 0 2px 0 var(--accent)}
+  .studio .panelTabs:not(.rail) .ib[aria-pressed=true] span{display:inline;font-size:12px;font-weight:600;white-space:nowrap}
+  .studio .panelTabs:not(.rail) .ib:last-child{margin-left:auto;width:28px}
+  .studio .panelTabs:not(.rail):has(.ib:nth-child(7)) .ib:not([aria-pressed=true]){width:30px}
+  .studio .panelTabs .ib svg{width:16px;height:16px}
+  .studio .panelTabs.rail{height:100%;justify-content:flex-start;padding:5px 3px;gap:2px;border:0;background:var(--panel)}
+  .studio .panelTabs.rail .ib{width:34px;height:32px;min-height:32px}
+
+  .studio .drawStatus{display:none}
+  .studio .colorDock:not([hidden]){width:clamp(225px,21vw,264px)}
+  .colorTargets button,.colorSections button{min-height:28px}
+  .colorIcon{height:30px;width:28px}
+  .studio .toolContext{min-height:36px!important;font-size:12px;border-top:1px solid var(--line);border-bottom:0}
+
+  /* Camadas: linhas densas */
+  .studio .studioInspector .row>.lbl[style*="62px"]{width:77px!important}
+  .studio .studioInspector .lbl{font-size:12px}
+  .studio .timelineDock>.compactVA{padding:0}
+}
+
+/* ---------- Linha do tempo: secretária ---------- */
+@media(min-width:900px){
+  .studio .timeReadout{display:none}
+  .timeCode{display:flex;align-items:center;flex:none;padding:0 12px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);min-width:92px}
+  .studio .timelineDock{padding:0}
+  .studio .detailHead{display:flex;align-items:center;background:var(--head)}
+  .studio :is(.transport,.timelineDock .transport,.transportOnly){background:transparent;min-height:32px!important}
+  .studio .transportOnly{background:var(--head);min-height:32px}
+  .studio .transport .btn.sm{height:24px}
+}
+@media(min-width:900px) and (pointer:fine){
+  .studio .compactVA :is(.ib,.partBar button,.partBar button:not(.ib)){min-height:26px;height:26px}
+  .studio .compactVA .ib{min-width:28px;width:28px}
+  .studio .compactVA .partBar{padding:3px 6px;min-height:34px;font-size:12px;gap:4px}
+  .studio .compactVA .partBar button:not(.ib){background:transparent;border:1px solid var(--line);padding:0 9px;font-weight:500}
+  .studio .compactVA .partBar button:not(.ib)[aria-pressed=true]{background:var(--fill);border-color:var(--fill)}
+  .studio .compactVA .partBar b{font-weight:600}
+  .studio .compactVA .timeNav{background:var(--head);margin:0;border-top:1px solid var(--line)}
+  .studio .compactVA .timeNav>.row{max-width:none}
+  .studio .compactVA .strip{border-top:1px solid var(--line);background:var(--panel3);scrollbar-width:thin}
+  .studio .app:has(.panelTabs:not(.rail) [aria-pressed=true]) .strip,.app.studio:has(.panelTabs:not(.rail) [aria-pressed=true]) .strip{display:block}
+  .studio .strip.dense button{width:20px;height:36px;background:transparent;border:0;border-right:1px solid color-mix(in srgb,var(--line) 65%,transparent);line-height:1;font-size:11px;color:var(--mute);padding:0;display:grid;grid-template-rows:17px 19px;place-items:center;overflow:visible}
+  .studio .strip.dense button[data-five]{background:color-mix(in srgb,var(--panel2) 70%,transparent)}
+  .studio .strip.dense button:hover{background:var(--panel2)}
+  .studio .strip.dense em{font-style:normal;height:17px;line-height:17px;white-space:nowrap}
+  .studio .strip.dense span{font-size:11px;line-height:19px;height:19px}
+  .studio .strip.dense button[aria-current=true]{background:var(--fill);color:#fff;font-weight:600;z-index:1;box-shadow:none}
+}
+@media(min-width:900px) and (pointer:fine){
+  /* Edição de precisão e barra contextual à altura do resto da interface */
+  .studio .compactVA .precision{margin:0;padding:4px 6px;border-top:1px solid var(--line)}
+  .studio .compactVA .pmodes{gap:0;flex:0 1 auto}
+  .studio .compactVA .pmodes button{height:26px;min-height:26px;padding:0 11px;font-size:12px;font-weight:500;border:1px solid var(--line);border-left-width:0;border-radius:0!important;background:var(--panel3)}
+  .studio .compactVA .pmodes button:first-child{border-left-width:1px}
+  .studio .compactVA .pmodes button[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#fff}
+  .studio .compactVA .pvalues{padding:0;gap:4px}
+  .studio .compactVA .pvalues input{height:26px;width:66px;font-size:12px;background:var(--panel3)}
+  .studio .compactVA .pvalues button.nudge{width:28px;height:26px;font-size:15px;background:var(--panel3);border:1px solid var(--line)}
+  .studio .compactVA .pvalues button.nudge[aria-pressed=true]{background:var(--fill);box-shadow:none}
+  .studio .compactVA button.pad{height:26px;min-height:26px;font-size:12px;font-weight:500;background:var(--panel3);color:var(--ink);border:1px solid var(--line)}
+  .studio .compactVA button.pad:hover{background:var(--panel2)}
+  .studio .compactVA button.pad:active{background:var(--fill);color:#fff;filter:none}
+  .studio .toolContext :is(.btn,.inp){height:26px!important;min-height:26px!important;font-size:12px}
+  .studio .toolContext .ib{height:26px;min-height:26px}
+  .studio .toolContext .colorSample{width:16px;height:16px}
+  .studio .studioInspector .seg>button{padding:0 7px;font-size:12px}
+  .studio .studioInspector .seg:has(>button:nth-child(6)){display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  .studio .studioInspector .seg:has(>button:nth-child(6))>button:nth-child(n+4){border-top:1px solid var(--line)}
+  .studio .studioInspector .inp{font-size:12px}
+  .studio .detailTabs{flex:1;border:0!important;padding:0 6px 0 10px!important}
+  .studio .detailTabs .seg>button,.studio .timelineDock.expanded .seg>button{height:24px;font-size:12px}
+  .studio .timelineDock.expanded .hint-detail summary{min-height:24px}
+}
+@media(min-width:1100px) and (pointer:fine){
+  .studio .compactVA{grid-template-columns:minmax(260px,auto) minmax(0,1fr);gap:0}
+  .studio .compactVA .timeNav{border-top:0;border-left:1px solid var(--line)}
+  .studio .compactVA .partBar{background:var(--head)}
+  .studio .compactVA .precision{padding:4px 8px;border-top:1px solid var(--line)}
+}
+
+/* ---------- Toque e ecrãs pequenos: mantém alvos confortáveis ---------- */
+@media(max-width:899px){
+  .studio .editor-heading{height:46px}
+  .studio .modes .modeb{border-radius:0}
+  .studio .panelTabs .ib span{font-size:11px}
+}
+@media(max-width:760px){
+  .atelier{--edge:16px}
+  .atelier .desk-header{height:48px;padding:0 14px}
+  .atelier .desk-header nav button{padding:0 4px;font-size:13px}
+  .atelier .greeting{display:block;margin-bottom:12px}
+  .atelier .greeting h2{font-size:20px}
+  .atelier .page-heading{display:block}
+  .atelier .start-actions{margin-top:12px}
+  .atelier .desk-button{height:44px;min-height:44px}
+  .atelier .desk-content,.atelier .content-home{padding:16px 16px 20px}
+  .formats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .formats button{padding:9px 10px;gap:9px;min-height:50px}
+  .formats button:nth-child(2n){border-right:0}
+  .formats button:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .project-row{padding:8px}
+  .desk-filters label,.desk-filters select{height:42px;min-height:42px}
+  .desk-filters input,.desk-filters select{font-size:16px}
+  .atelier .featured-grid{margin-inline:-16px;padding-inline:16px;scroll-padding:16px}
+  .atelier .desk-footer{height:42px;padding:0 14px}
+  .edition{height:auto}
+  .edition button{width:34px;height:34px}
+  .modal>.mh{height:46px}
+}
+@media(max-width:430px){.desk-header nav button{font-size:12px}}
+
+/* ---------- Tablet: estrutura de secretária com alvos de toque ---------- */
+@media(min-width:1100px) and (pointer:coarse){
+  .studio .compactVA{grid-template-columns:minmax(230px,auto) minmax(0,1fr);gap:0}
+  .studio .compactVA .timeNav{margin:0;border-top:0;border-left:1px solid var(--line)}
+}
+@media(min-width:900px) and (pointer:coarse){
+  .studio .editor-heading{height:44px}
+  .mbTop{height:38px;padding:0 11px}
+  .mbDrop button{height:40px}
+  .studio .studio-modebar{height:42px}
+  .studio .studio-modebar .modeb{height:41px}
+  .studio .studio-modebar .view-group>.ib.sm,.studio .editor-actions .ib.sm{width:38px;height:38px}
+  .studio .studio-modebar .view-group>.btn,.studio .studio-shot,.studio .editor-export{height:36px;min-height:36px}
+  .studio .desktop-toolrail,.studio .studioInspector{width:49px}
+  .studio .desktop-toolrail .ib,.studio .desktop-toolrail .drawToolItems .ib,.studio .desktop-toolrail .moreTools .ib,.studio .panelTabs.rail .ib{width:41px;height:40px}
+  .studio .panelTabs:not(.rail){height:41px}
+  .studio .panelTabs:not(.rail) .ib{height:40px}
+  .statusBar{height:30px}
+  .sbZoom button{width:32px;height:28px}
+}
+/*daggomo - margem de respiro*/
+  html .atelier .desk-header{
+    height: 56px;
+    padding-top: 8px;
+  }

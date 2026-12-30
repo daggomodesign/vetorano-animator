@@ -1,0 +1,154 @@
+/* RC2 — carregada por último: painel de camadas, ações rápidas, edição de chave e régua. */
+
+/* ---------- Camadas ---------- */
+.lx{--lx-h:46px;--lx-indent:18px;display:flex;flex-direction:column;flex:1;min-height:0;background:var(--panel);font-size:14px}
+.mobilePanel[data-panel=layers]{height:auto!important;flex:none}
+.mobilePanel[data-panel=layers] .lx{height:clamp(230px,42dvh,380px);flex:none}
+.mobilePanel[data-panel=layers] .lx[data-tall]{height:min(68dvh,calc(100dvh - 270px))}
+.lx-top{display:flex;align-items:center;gap:2px;height:42px;flex:none;padding:0 4px 0 12px;background:var(--head);border-bottom:1px solid var(--line)}
+.lx-top .ib.sm{width:38px;height:38px;min-width:0;color:var(--mute)}
+.lx-top .ib[aria-pressed=true]:not(.lx-size){background:var(--fill);color:#fff}
+.lx-path{flex:1;display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none;white-space:nowrap;font-size:13px;color:var(--mute)}
+.lx-path::-webkit-scrollbar{display:none}
+.lx-path span{display:flex;align-items:center}
+.lx-path i{font-style:normal;margin:0 5px;opacity:.6}
+.lx-path>span:only-of-type:not(:has(i)){margin-left:8px;color:var(--ink)}
+.lx-path button{min-height:34px;font-weight:500}
+.lx-path button:hover{color:var(--accent)}
+.lx-path button[aria-current]{color:var(--ink);font-weight:650}
+.lx-pick{flex:1;font-weight:650}
+.lx-search{flex:1;display:flex;align-items:center;gap:8px;color:var(--mute)}
+.lx-search input{flex:1;min-width:0;height:36px;background:transparent;outline:0;font-size:16px}
+.lx-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 10px;position:relative}
+.lx-row{position:relative;display:flex;align-items:center;height:var(--lx-h);padding:0 2px 0 6px;user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:default}
+.lx-row:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.lx-row[aria-selected=true]{background:color-mix(in srgb,var(--accent) 17%,var(--panel3))}
+.lx-row[aria-selected=true] .lx-name{font-weight:650}
+.lx-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.lx-row[data-inside] .lx-name{color:var(--accent);font-weight:600}
+.lx-row[data-hidden] :is(.lx-name,.lx-chip){opacity:.45}
+.lx-row[data-dead]{opacity:.4}
+.lx-row[data-drop=yes]{background:color-mix(in srgb,var(--accent) 22%,var(--panel3));box-shadow:inset 0 0 0 2px var(--accent)}
+.lx-row[data-drop=no]{box-shadow:inset 0 0 0 2px var(--danger)}
+/* cada trilho pertence a um grupo aberto: segue-se com os olhos até ao pai */
+.lx-rails{display:flex;align-self:stretch;flex:none}
+.lx-rails i{width:var(--lx-indent);position:relative}
+.lx-rails i::before{content:'';position:absolute;top:0;bottom:0;left:12px;width:2px;background:color-mix(in srgb,var(--accent) 38%,var(--line))}
+.lx-open{width:28px;height:100%;display:grid;place-items:center;flex:none;color:var(--mute)}
+button.lx-open:hover{color:var(--accent)}
+.lx-chip{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;flex:none;background:var(--panel2);color:var(--mute);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent)}
+.lx-chip[style]{color:#fff}
+.lx-chip[style] svg{filter:drop-shadow(0 0 1px #000a)}
+.lx-row[data-group] .lx-chip{background:color-mix(in srgb,var(--accent) 16%,var(--panel3));color:var(--accent);box-shadow:none}
+.lx-check{width:24px;height:24px;margin:1px;border-radius:6px;border:1.5px solid var(--mute);display:grid;place-items:center;flex:none}
+.lx-check[data-on]{background:var(--fill);border-color:var(--fill);color:#fff}
+.lx-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px 0 9px}
+.lx-name small{font-size:12px;font-weight:400;color:var(--mute);margin-left:7px;font-variant-numeric:tabular-nums}
+.lx-mark{color:var(--mute);flex:none;margin-right:4px}
+.lx-anim{width:7px;height:7px;transform:rotate(45deg);background:var(--c-cam);flex:none;margin:0 6px 0 2px;border-radius:1px}
+.lx-eye,.lx-grip{width:38px;height:100%;display:grid;place-items:center;flex:none;color:var(--mute)}
+.lx-eye:hover{color:var(--ink)}
+.lx-eye[aria-pressed=true]{color:var(--accent)}
+.lx-grip{touch-action:none;cursor:grab;opacity:.75}
+.lx[data-dragging] *{cursor:grabbing!important}
+.lx-line{position:absolute;z-index:3;top:-1.5px;right:8px;left:calc(14px + var(--d)*var(--lx-indent));height:3px;margin:0;border:0;border-radius:2px;background:var(--accent);pointer-events:none}
+.lx-line::before{content:'';position:absolute;left:-5px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--panel3);border:2.5px solid var(--accent);box-sizing:border-box}
+.lx-line.end{top:auto;bottom:-1.5px}
+.lx-line[data-bad]{background:var(--danger)}
+.lx-line[data-bad]::before{border-color:var(--danger)}
+.lx-ghost{position:fixed;z-index:120;transform:translate(14px,-115%);background:var(--ink);color:var(--panel);padding:6px 11px;border-radius:7px;pointer-events:none;max-width:230px;box-shadow:var(--shadow);display:grid;font-size:13px}
+.lx-ghost span{font-size:12px;opacity:.8}
+.lx-ghost[data-bad]{background:var(--danger);color:#fff}
+.lx-ghost b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lx-root{display:flex;align-items:center;gap:10px;width:calc(100% - 16px);margin:2px 8px 6px;height:42px;padding:0 12px;font-weight:600;color:var(--accent);border:1.5px dashed color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:6px}
+.lx-empty{padding:22px 18px;color:var(--mute);text-align:center}
+.lx-acts{display:flex;flex:none;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);background:var(--head);padding:3px 2px}
+.lx-acts::-webkit-scrollbar{display:none}
+.lx-acts button{flex:1 0 auto;min-width:62px;height:50px;padding:0 6px;display:grid;justify-items:center;align-content:center;gap:3px;border-radius:5px;font-size:11.5px;line-height:1.1;white-space:nowrap}
+.lx-acts button:hover{background:var(--panel2)}
+.lx-acts button[aria-pressed=true]{color:var(--accent)}
+.lx-acts button:disabled{opacity:.35}
+.lx-acts .danger{color:var(--danger)}
+@media(min-width:900px) and (pointer:fine){
+  .lx{--lx-h:32px;--lx-indent:15px;font-size:13px}
+  .lx-top{height:34px}.lx-top .ib.sm{width:27px;height:27px}.lx-size{display:none!important}
+  .lx-path button{min-height:26px}.lx-search input{height:28px;font-size:13px}
+  .lx-open{width:22px}.lx-rails i::before{left:10px;width:1.5px}
+  .lx-chip{width:20px;height:20px;border-radius:4px}.lx-chip svg{width:12px;height:12px}
+  .lx-eye,.lx-grip{width:26px}.lx-grip{opacity:0}.lx-row:hover .lx-grip,.lx-grip:focus-visible{opacity:.8}
+  .lx-acts{flex-wrap:wrap}.lx-acts button{min-width:52px;flex:1 0 auto;height:42px;font-size:11px;padding:0 7px}
+  .lx-acts svg{width:16px;height:16px}
+}
+
+/* ---------- Ações rápidas do desenho ---------- */
+.quickBar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;max-width:calc(100% - 16px);padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);transition:opacity .12s}
+.quickBar button{width:42px;height:42px;display:grid;place-items:center;border-radius:6px;flex:0 1 42px;min-width:0}
+.quickBar button:hover{background:var(--panel2)}
+.quickBar button[aria-pressed=true]{background:var(--fill);color:#fff}
+.quickBar button:disabled{opacity:.35}
+.quickBar .danger{color:var(--danger)}
+.quickBar>i{width:1px;height:22px;background:var(--line);margin:0 3px;flex:none}
+/* não tapa o desenho enquanto se arrasta */
+.stageCanvas:active~.quickBar{opacity:0;pointer-events:none}
+.quickAlign{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:4px;display:grid;gap:4px;justify-items:center}
+.quickAlign>div:last-child{display:flex}
+.quickAlign .seg button{width:auto;flex:1;height:30px;padding:0 14px;border-radius:0;font-size:12px}
+.quickAlign .seg button.on{background:var(--fill)}
+@media(pointer:fine){.quickBar button{width:34px;height:34px;flex-basis:34px}}
+
+/* ---------- Edição de chave no palco ---------- */
+.stageArea:has(>.keyBadge)::after{content:'';position:absolute;inset:0;border:2px solid var(--c-cam);pointer-events:none;z-index:5}
+.keyBadge{position:absolute;z-index:6;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:9px;align-items:center;padding:5px 12px 5px 10px;border-radius:16px;background:var(--c-cam);color:#fff;font-size:12.5px;white-space:nowrap;pointer-events:none}
+:root:not([data-theme=light]) .keyBadge{color:#1a1014}
+.keyDock{border-bottom:1px solid var(--line);background:var(--panel)}
+.keyDockHead,.keyDockTools,.keyDockValues{display:flex;align-items:center;gap:6px;padding:4px 8px}
+.keyDockHead .ib{width:36px;height:36px;min-width:0;min-height:0}
+.keyDockHead .btn{height:34px}
+.keyDockFrame{color:var(--c-cam);font-variant-numeric:tabular-nums;white-space:nowrap}
+.keyDockName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;padding-left:4px}
+.keyDockName small{font-weight:400;color:var(--mute);margin-left:8px;font-size:12px}
+.keyDockTools{overflow-x:auto;scrollbar-width:none;padding-top:0}
+.keyDockTools>*{flex:none}
+.keyDockTools .inp{width:auto;max-width:160px;height:34px}
+.keyDockTools .btn{height:34px;padding:0 10px}
+.keyCurves,.keyShift{display:flex;align-items:center;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel3);height:34px}
+.keyCurves button{min-width:34px;height:100%;padding:0 6px;display:grid;place-items:center;font-size:12px;color:var(--mute)}
+.keyCurves button[aria-pressed=true]{background:var(--fill);color:#fff}
+.keyShift button{width:36px;height:100%;font-variant-numeric:tabular-nums}
+.keyShift button:hover,.keyCurves button:not([aria-pressed=true]):hover{background:var(--panel2)}
+.keyShift span{font-size:12px;color:var(--mute);padding:0 4px}
+:is(.keyShift,.keyCurves) button:disabled{opacity:.4}
+.keyDockValues{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));border-top:1px solid var(--line);padding-block:6px}
+@media(min-width:900px) and (pointer:fine){
+  .keyDock{display:flex;flex-wrap:wrap;align-items:center}.keyDockHead{flex:1 1 300px}.keyDockTools{padding-top:4px}.keyDockValues{flex:1 0 100%}
+  .keyDockHead .ib{width:28px;height:28px}.keyDockHead .btn,.keyDockTools .btn,.keyDockTools .inp,.keyCurves,.keyShift{height:28px}
+}
+
+/* ---------- Régua: chaves sem riscas ---------- */
+.scrubKey,.scrubRun{position:absolute;pointer-events:none;box-sizing:border-box}
+.scrubKey{top:13px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--panel);border:2px solid var(--c-cam)}
+.scrubRun{top:14px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--c-cam) 62%,var(--panel))}
+
+/* marcadores: bandeira pequena por cima da barra, sem a atravessar */
+.scrubMark{position:absolute;top:3px;width:0;height:0;margin-left:-4px;border:4px solid transparent;border-top:6px solid var(--warn);border-bottom:0;pointer-events:none}
+@media(max-width:430px){.studio .drawToolItems .ib,.studio .moreTools .ib{width:38px;min-width:38px}}
+
+/* ---------- Destaque em controlos nativos ---------- */
+:root{accent-color:var(--accent)}
+.fox-mark{color:var(--brand)}
+@media(min-width:900px){.studio .compactVA>.keyDock,.studio .compactVA:has(>.keyDock)>.timeNav{grid-column:1/-1}.studio .compactVA:has(>.keyDock)>.timeNav{border-left:0}}
+
+/* ---------- Elenco ---------- */
+.castGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.castGrid button{display:grid;justify-items:center;padding:4px 2px 5px;border:1px solid var(--line);border-radius:4px;background:#f4e8cf;color:#211b1e;overflow:hidden}
+.castGrid button:hover{border-color:var(--accent)}
+.castGrid span{width:100%;height:112px;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.castGrid span svg{width:124px;height:124px;flex:none;display:block}
+.castGrid b{font-size:12px;font-weight:600}
+
+/* ---------- Caneta em curso: flutua, para o palco não mudar de tamanho a meio do traço ---------- */
+.quickBar.penFloat{gap:5px;padding:5px}
+.quickBar.penFloat .btn{width:auto;height:38px;min-height:0;display:inline-flex;flex:none;padding:0 12px;border-radius:5px}
+.quickBar.penFloat .btn.pri{background:var(--fill);color:#fff}
+.penFloat .penCount{padding:0 6px;font-size:12px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(pointer:fine){.quickBar.penFloat .btn{height:30px}}

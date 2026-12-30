@@ -1,0 +1,109 @@
+/* RC11 — menus com «Fechar» à vista, folhas que não tapam o ecrã, lupa menos clara, animação de texto. */
+.closeBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;min-width:78px;padding:0 12px 0 10px;border:1px solid var(--line);border-radius:var(--r,3px);background:var(--panel);color:var(--ink);font-size:13px;font-weight:650;cursor:pointer;touch-action:manipulation}
+.closeBtn svg{color:var(--accent)}
+.closeBtn:hover{border-color:var(--accent);color:var(--accent)}
+.closeBtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(pointer:coarse){.closeBtn{height:40px;min-width:92px;font-size:14px}}
+.sheetHead{display:flex;align-items:center;gap:8px;min-height:46px;padding:4px 5px 4px 12px;border-bottom:1px solid var(--line);background:var(--head,var(--panel));position:sticky;top:0;z-index:1}
+.sheetHead>svg{color:var(--accent);flex:none}
+.sheetHead>b{flex:1;min-width:0;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modal>.mh{height:48px;min-height:48px}
+.modal .closeBtn{min-height:34px;height:34px}
+
+/* menus de três pontos e de linhas */
+.pop.quickMenu{display:flex;flex-direction:column;padding:0!important;width:min(300px,86vw)!important;max-height:min(66dvh,540px)!important;overflow:hidden!important;z-index:999}
+.pop.quickMenu .sheetHead{flex:none}
+.pop.quickMenu .closeBtn{width:auto}
+.quickItems{overflow-y:auto;overscroll-behavior:contain;padding:4px;min-height:0}
+.quickItems .btn{display:flex;align-items:center;gap:11px;width:100%;height:auto;min-height:36px;padding:6px 10px;border:0;background:transparent;justify-content:flex-start;text-align:left;color:var(--ink);font-weight:500;white-space:normal;line-height:1.25}
+.quickItems .btn>svg{flex:none;color:var(--mute)}
+.quickItems .btn>svg:last-child:not(:first-child){color:var(--accent)}
+.quickItems .btn>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.quickItems .btn small{display:block;margin-top:1px;color:var(--mute);font-size:11.5px;font-weight:400}
+.quickItems .btn[data-sep]{margin-top:9px}
+.quickItems .btn[data-sep]::before{content:'';position:absolute;left:4px;right:4px;top:-5px;border-top:1px solid var(--line)}
+.quickItems .btn{position:relative}
+.quickItems .btn[data-danger]{color:var(--danger)}
+.quickItems .btn[data-danger]>svg{color:inherit}
+.quickItems .btn[aria-checked=true]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.quickItems .btn:disabled{opacity:.5}
+@media(pointer:coarse){.quickItems .btn{min-height:46px}}
+
+/* mais ferramentas: duas colunas, sem tapar o palco inteiro */
+.drawToolMenu{width:min(300px,calc(100vw - 16px))}
+.drawToolMenuTitle.sheetHead{padding:4px 5px 4px 12px}
+.drawToolMenu section{padding:4px 6px 6px}
+.toolCells{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.toolCells .drawToolOption{gap:0;border:1px solid var(--line);border-radius:3px;min-width:0}
+.toolCells .drawToolOption>button:first-child{min-width:0;gap:8px;min-height:40px;padding:3px 2px 3px 8px;font-size:12.5px;line-height:1.15}
+.toolCells .drawToolOption>button:first-child svg{flex:none}
+.toolCells .drawToolOption>button:last-child{flex:none;width:30px;min-width:30px;height:40px;opacity:.55}
+.toolCells .drawToolOption>button:last-child.on{opacity:1}
+
+/* janelas no celular: ficam do tamanho do conteúdo e deixam ver o que está por trás */
+@media(max-width:719px){
+  .modal{max-height:84dvh;border-radius:10px 10px 0 0!important;width:100%}
+  .modal-bg{align-items:flex-end}
+  .modal:has(.prefs){height:min(540px,80dvh);width:100%}
+}
+.resetAsk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;width:100%}
+.resetAsk p{flex:1 1 240px;margin:0;font-size:12.5px;line-height:1.4;color:var(--ink)}
+.resetTab{margin-right:auto}
+
+/* lupa */
+.lensVeil{fill:#0d0f15;fill-opacity:.17}
+.lensRim{stroke:#16171c;stroke-opacity:.8}
+:root:not([data-theme=light]) .lensVeil{fill-opacity:.36}
+:root:not([data-theme=light]) .lensRim{stroke:#000;stroke-opacity:.9}
+
+/* Marionete: Pivô ao lado das outras ações */
+.pupActs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pupSheetPivot{display:flex;align-items:center;gap:6px;padding:0 4px}
+.pupSheetPivot p{flex:1;min-width:0;margin:0;font-size:12px;line-height:1.3;color:var(--mute)}
+.pupSheetPivot p b{display:block}
+.pupSheetPivot .btn{flex:none;height:40px;padding:0 12px}
+.pivotFloat{z-index:9;width:max-content;gap:8px;padding:5px 6px 5px 12px;font-size:13px}
+.quickBar.pivotFloat .btn{flex:none;width:auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;height:38px;min-height:0}
+.quickBar.pivotFloat .btn.pri{background:var(--fill);color:#fff}
+.quickBar.pivotFloat>span{white-space:nowrap}
+/* a lupa ocupa o canto: os botões que lá estão saem da frente enquanto o dedo desenha */
+.stageArea[data-lens] :is(.puppetDock,.vtools,.vtoolsTab,.underHint,.pupFrame){opacity:0;pointer-events:none}
+.underHint{top:10px!important;bottom:auto!important;max-width:calc(100% - 120px)}
+.underHint span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lx-back{color:var(--accent)}
+
+/* animar texto */
+.textAnimSheet{position:absolute;right:8px;bottom:8px;z-index:22;width:min(340px,calc(100% - 16px));max-height:min(420px,calc(100% - 60px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:4px;box-shadow:var(--shadow);overflow:hidden}
+.textAnimSheet .sheetHead{flex:none}
+.sheetBody{overflow-y:auto;overscroll-behavior:contain;padding:8px 10px 10px;min-height:0}
+.textAnimPace{display:flex;align-items:center;gap:10px}
+.textAnimPace .seg{flex:1}
+.textAnimPace .seg button{flex:1;min-height:34px}
+.textAnim h4{margin:10px 0 5px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.textAnimGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.textAnimGrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;padding:4px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--ink);font-size:11px;font-weight:600;line-height:1.12;text-align:center;cursor:pointer;touch-action:manipulation}
+.textAnimGrid button:hover{border-color:var(--accent)}
+.textAnimGrid button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.textAnimFoot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.textAnimFoot .lbl{flex:1;line-height:1.35}
+.fxDemo{display:flex;height:18px;align-items:flex-end;font-style:normal;font-size:15px;line-height:1;color:var(--accent)}
+.fxDemo b:nth-child(2){opacity:.7}.fxDemo b:nth-child(3){opacity:.35}
+.fxDemo[data-fx=type] b:last-child{opacity:1;border-right:2px solid}.fxDemo[data-fx=type] b{opacity:1}
+.fxDemo[data-fx=words]{gap:4px}
+.fxDemo[data-fx=rise] b:nth-child(2){transform:translateY(3px)}.fxDemo[data-fx=rise] b:nth-child(3){transform:translateY(6px)}
+.fxDemo[data-fx=drop] b:nth-child(2){transform:translateY(-3px)}.fxDemo[data-fx=drop] b:nth-child(3){transform:translateY(-6px)}
+.fxDemo:is([data-fx=wave],[data-fx=bounce],[data-fx=float],[data-fx=shake]) b{opacity:1}
+.fxDemo:is([data-fx=wave],[data-fx=bounce]) b:nth-child(2){transform:translateY(-4px)}.fxDemo[data-fx=float] b:nth-child(2){transform:translateY(-2px)}
+.fxDemo[data-fx=shake] b:nth-child(odd){transform:rotate(-9deg)}.fxDemo[data-fx=shake] b:nth-child(2){transform:rotate(9deg) translateY(-2px)}
+.fxDemo[data-fx=pulse] b{opacity:.45}.fxDemo[data-fx=pulse] b:nth-child(2){opacity:1}
+.fxDemo[data-fx=pop] b{opacity:1}.fxDemo[data-fx=pop]{transform:scale(1.15)}.fxDemo[data-fx=popOut] b{opacity:.8}.fxDemo[data-fx=popOut]{transform:scale(.7)}
+.fxDemo[data-fx=fade] b,.fxDemo[data-fx=fadeOut] b{opacity:.55}.fxDemo[data-fx=blur] b{opacity:.8;text-shadow:0 0 5px currentColor}
+/* no celular a folha fica por baixo do palco, como os painéis: o texto continua inteiro à vista */
+@media(max-width:899px){.textAnimSheet{position:static;flex:none;width:100%;max-height:min(262px,36dvh);border-radius:0;border-width:1px 0 0;box-shadow:none}}
+.pupPadBtn[aria-pressed="true"]{background:var(--fill,var(--accent));border-color:var(--fill,var(--accent))}
+/* barra rápida no celular: alvos de dedo inteiros, em duas filas, em vez de ícones apertados numa só */
+@media(max-width:899px){
+  .quickBar:not(.penFloat):not(.pivotFloat):not(.rigBar){flex-wrap:wrap;justify-content:center;row-gap:2px;overflow:visible;width:max-content}
+  .quickBar:not(.penFloat):not(.pivotFloat):not(.rigBar)>button:not(.wide){flex:0 0 40px;width:40px;min-width:40px;height:40px}
+  .quickBar:not(.penFloat):not(.pivotFloat):not(.rigBar)>i{display:none}
+}

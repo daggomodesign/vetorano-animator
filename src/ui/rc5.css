@@ -1,0 +1,102 @@
+/* ===== 1.0.0-rc.5: painéis que se fecham sem procurar, Marionete, Unir partes, cantos de extensão =====
+   Só tokens da identidade (--accent, --fill, --panel…): segue o destaque e os quatro temas. */
+
+/* ---------- Painéis: qual está aberto e como se fecha ---------- */
+/* O separador do painel aberto fica cheio e mostra um ✕: tocar outra vez fecha. */
+.studio .panelTabs .ib.on[aria-pressed=true]{position:relative;background:var(--fill);color:#fff;box-shadow:none}
+.studio .panelTabs .ib.on[aria-pressed=true]:hover{background:var(--fill);filter:brightness(1.1)}
+@media(max-width:899px){
+  .studio .panelTabs .ib.on[aria-pressed=true]{border-radius:6px 6px 0 0!important;border-top-color:var(--fill)}
+  .studio .panelTabs .ib.on[aria-pressed=true]::after{content:'';position:absolute;top:4px;right:max(4px,calc(50% - 27px));width:14px;height:14px;border-radius:50%;background:linear-gradient(45deg,transparent 44%,var(--fill) 44% 56%,transparent 56%) center/8px 8px no-repeat,linear-gradient(-45deg,transparent 44%,var(--fill) 44% 56%,transparent 56%) center/8px 8px no-repeat,#fff}
+  .panelHead{display:flex;align-items:center;gap:8px;flex:none;height:36px;padding:0 2px 0 12px;background:var(--head);border-bottom:1px solid var(--line);touch-action:none;position:relative}
+  .panelHead::before{content:'';position:absolute;top:4px;left:50%;width:30px;height:3px;margin-left:-15px;border-radius:2px;background:color-mix(in srgb,var(--mute) 45%,transparent)}
+  .panelHead b{flex:1;font-size:13px;font-weight:650}
+  .panelHead>svg{color:var(--accent)}
+  .studio .panelHead .ib,.lx-top .lx-close{width:46px;height:36px;min-height:0;color:var(--ink)}
+  .lx-top .ib.sm.lx-close{height:40px;width:44px;border-left:1px solid var(--line);border-radius:0;margin-left:2px}
+  .lx-here{display:grid;place-items:center;flex:none;color:var(--accent);margin-right:7px}
+  .lx-top .ib.sm:not(.lx-close){width:35px}
+  /* O cabeçalho entra; a linha com o nome da ferramenta sai enquanto o painel está aberto. O palco quase não encolhe. */
+  .studio .mobilePanel{display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -1px 0 var(--fill)}
+}
+@media(min-width:900px){.lx-close,.lx-here{display:none!important}.studio .panelTabs .tabClose:hover{color:var(--danger)}}
+
+/* ---------- Marionete ---------- */
+.puppetSwitch{position:absolute;left:8px;top:8px;z-index:6;height:40px;min-width:40px;padding:0 9px;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--panel) 94%,transparent);color:var(--ink);box-shadow:var(--shadow);font-size:12.5px;font-weight:600;touch-action:manipulation}
+.puppetSwitch[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#fff}
+.puppetBtn{gap:5px}
+.pupLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4;animation:pupIn .22s ease-out}
+.pupTag{position:absolute;left:0;top:0;display:flex;align-items:center;pointer-events:none;border-radius:6px;background:color-mix(in srgb,var(--panel) 95%,transparent);border:1px solid color-mix(in srgb,var(--ink) 26%,var(--line));box-shadow:0 1px 4px rgba(18,18,20,.16);color:var(--ink)}
+.pupTag[data-over]{background:color-mix(in srgb,var(--panel) 80%,transparent)}
+.pupTag[data-kind=root]{border-color:var(--accent);border-top-width:3px}
+.pupTag[data-sel],.pupTag[data-held]{background:var(--fill);border-color:var(--fill);color:#fff;z-index:2;box-shadow:var(--shadow)}
+.pupTag[data-held]{opacity:.92}
+/* A pega ocupa mais do que se vê: alvo de toque cheio, sem encostar no nome vizinho. */
+.pupName{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:5px;padding:0 9px;font-size:12.5px;font-weight:600;line-height:1;pointer-events:auto;touch-action:none;cursor:grab;letter-spacing:0}
+.pupName::before{content:'';position:absolute;inset:-5px -3px}
+.pupName span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pupName svg{flex:none;opacity:.8}
+.pupTag[data-kind=root]:not([data-sel]) .pupName svg:first-child{color:var(--accent);opacity:1}
+.pupGrip{flex:none;width:40px;height:100%;display:grid;place-items:center;pointer-events:auto;touch-action:none;cursor:grab;color:#fff;position:relative}
+.pupGrip::before{content:'';position:absolute;inset:-4px 0}
+.pupGrip:first-child{border-right:1px solid color-mix(in srgb,#fff 30%,transparent)}
+.pupName+.pupGrip{border-left:1px solid color-mix(in srgb,#fff 30%,transparent)}
+.pupTag :is(.pupName,.pupGrip):hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.pupTag :is(.pupName,.pupGrip):active{cursor:grabbing}
+.pupMore{position:absolute;left:8px;bottom:8px;pointer-events:auto;font-size:12px;padding:5px 9px;border-radius:6px;background:color-mix(in srgb,var(--panel) 90%,transparent);color:var(--mute);border:1px solid var(--line)}
+@media(pointer:fine){.pupGrip{width:28px}.pupName::before{inset:-2px}}
+.pupStrings{animation:pupIn .3s ease-out}
+.pupStrings path{fill:none}
+.pupHalo{stroke:var(--panel);stroke-width:3.2;stroke-opacity:.62;stroke-linecap:round;stroke-linejoin:round}
+.pupCord{stroke:color-mix(in srgb,var(--ink) 74%,transparent);stroke-width:1.05;stroke-linecap:round}
+.pupStrings .pupTip{fill:color-mix(in srgb,var(--ink) 86%,transparent)}
+.pupStrings [data-hidden] .pupCord{stroke-dasharray:3 4}
+.pupStrings [data-hidden] .pupTip{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 80%,transparent);stroke-width:1}
+.pupStrings [data-on] .pupCord{stroke:var(--accent);stroke-width:1.9}
+.pupStrings [data-on] .pupTip{fill:var(--accent);stroke:none}
+.pupKnot{fill:none;stroke:var(--accent);stroke-width:1.6}
+/* Ao mexer na própria arte, as cordas recuam. */
+.stageCanvas:active:not(:has(.pupLayer :active)):not(:has(.pupTag[data-held])) :is(.pupLayer,.pupStrings){opacity:.22;transition:opacity .12s}
+@keyframes pupIn{from{opacity:0}}
+
+/* ---------- Unir partes ---------- */
+.quickBar.joinBar{width:max-content}
+.joinBar .rigSay{display:block;flex:1 1 auto;min-width:112px;max-width:230px}
+.joinBar .rigSay b{font-weight:650}
+.joinBar .rigSay .mov{color:var(--accent)}
+.joinBar .rigSay .fix{border-bottom:1.5px dashed var(--accent)}
+.joinBar .rigSay small{display:block;font-size:11.5px;color:var(--mute);margin-top:1px}
+.depthSeg{width:100%;display:flex}
+.depthSeg button{flex:1 1 auto;min-width:0;padding:0 4px;font-size:12px;white-space:nowrap}
+.rigTree .depthSeg button{font-size:11.5px;padding:0 2px}
+.rigMore .depthSeg{margin:3px 0}
+.quickBar .rigMore .depthSeg button{width:auto;height:34px;border-radius:0;display:block;text-align:center}
+.quickBar .rigMore .depthSeg button.on{background:var(--fill)}
+.rigPairs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rigChoice{display:grid;gap:3px;justify-items:start;align-content:start;text-align:left;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel3)}
+.rigChoice:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--panel3))}
+.rigChoice svg{color:var(--accent)}
+.rigChoice b{font-size:13px;font-weight:650}
+.rigChoice span{font-size:12px;line-height:1.3;color:var(--mute);white-space:normal}
+.rigTree{display:grid;gap:3px}
+.rigTree .rigRow{padding:1px 6px}
+.rigTree .rigRow[data-on]{padding:4px 6px 6px}
+.rigTree .rigPick{width:100%}
+.rigTree .rigPick b{flex:1}
+.rigTree .rigPick i{font-style:normal;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rigTree .rigRow:not([data-on]) .rigPick{grid-column:1/-1}
+.rigTree .rigRow>.depthSeg{grid-column:1/-1}
+.oldRig{display:grid;grid-template-columns:auto 1fr;gap:4px 9px;align-items:start;padding:9px 10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:6px;background:color-mix(in srgb,var(--warn) 9%,var(--panel3))}
+.oldRig svg{color:var(--warn);margin-top:1px}
+.oldRig p{margin:0;display:grid;gap:1px;font-size:12.5px;line-height:1.35}
+.oldRig p span{color:var(--mute);font-size:12px}
+.oldRig .btn{grid-column:2;justify-self:start;margin-top:3px}
+@media(max-width:430px){.joinBar .rigSay{max-width:none;font-size:12.5px}.quickBar.rigBar.joinBar .btn{padding:0 11px}.quickBar.rigBar.joinBar .ib{flex-basis:38px;width:38px}}
+/* Os avisos sobem quando há uma barra junto ao desenho, para não a taparem. */
+body:has(.joinBar) .toasts{bottom:auto!important;top:calc(var(--ctl)*2 + 46px)}
+
+/* Com as cordas à vista, os avisos ficam no canto e não por cima dos nomes. */
+@media(min-width:900px){body:has(.pupLayer) .toasts{left:56px!important;right:auto!important;transform:none!important;align-items:flex-start!important}}
+
+/* ---------- Cantos de extensão ---------- */
+.extHint{white-space:nowrap;padding:0 6px}

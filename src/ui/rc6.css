@@ -1,0 +1,45 @@
+/* 1.0.0-rc.6 — Marionete organizada, união elástica e cantos sóbrios.
+   Tudo aqui usa o raio do aplicativo (--r, 3 px) em vez de valores próprios. */
+
+/* ───────── Marionete: cards ───────── */
+.pupTag{border-radius:var(--r,3px);box-shadow:0 1px 2px rgba(18,18,20,.14);border-color:color-mix(in srgb,var(--ink) 22%,var(--line))}
+.pupTag[data-kind=root]{border-top-width:2px}
+.pupTag[data-sel],.pupTag[data-held]{box-shadow:0 1px 3px rgba(18,18,20,.22)}
+/* vizinha da parte escolhida (a base em que gira, ou o que está preso a ela): um filete do lado, sem mudar a cor do card */
+.pupTag[data-kin]:not([data-sel]){box-shadow:inset 2px 0 0 var(--accent),0 1px 2px rgba(18,18,20,.14)}
+.pupMore{border-radius:var(--r,3px);min-height:30px;font-weight:600;touch-action:manipulation}
+@media(pointer:coarse){.pupMore{min-height:36px;padding:0 12px}}
+/* seta mostrada só de passagem (mouse sobre o card): mais leve do que a da parte escolhida */
+.pupStrings [data-peek] .pupCord{stroke:var(--accent);stroke-width:1.3;stroke-dasharray:5 3}
+.pupStrings [data-peek] .pupTip{fill:var(--accent)}
+
+/* ───────── Marionete: interruptor e opções ───────── */
+.puppetDock{position:absolute;left:8px;top:8px;z-index:6;display:flex;align-items:flex-start;gap:6px;pointer-events:none}
+.puppetDock>*{pointer-events:auto}
+.puppetDock .puppetSwitch{position:static;flex:none}
+.pupOpts{position:relative;flex:none}
+.pupOptsBtn{height:40px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);color:var(--ink);box-shadow:var(--shadow);font-size:12.5px;font-weight:600;white-space:nowrap;touch-action:manipulation}
+.pupOptsBtn[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+.pupOptsBtn svg{opacity:.75}
+.pupOptsPop{position:absolute;left:0;top:calc(100% + 6px);width:min(292px,calc(100vw - 70px));padding:10px;display:grid;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r,3px);box-shadow:var(--shadow);color:var(--ink);font-size:12.5px}
+.pupOptsPop b{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pupOptsPop b:not(:first-child){margin-top:4px}
+.pupOptsPop small{color:var(--mute);font-size:11.5px;line-height:1.35}
+.pupOptsPop .seg{display:flex;width:100%}
+.pupOptsPop .seg>button{flex:1 1 0;min-width:0;height:40px;padding:0 4px;font-size:12.5px;white-space:nowrap;touch-action:manipulation}
+@media(pointer:fine){.pupOptsBtn{height:32px}.pupOptsPop .seg>button{height:30px}}
+@media(max-width:519px){.puppetDock .puppetSwitch span{display:none}}
+
+/* ───────── União elástica: controle ───────── */
+.rigFlex output{flex:none;min-width:44px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:var(--mute)}
+.rigFlex input[type=range]{touch-action:none;accent-color:var(--accent)}
+.propFlex{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;font-size:12.5px;grid-column:1/-1}
+.propFlex input{flex:1;min-width:70px;height:28px}
+.propFlex svg{flex:none;opacity:.7}
+.toolContext>.ctxFlex.onlyPhone{flex:none;gap:6px;padding:0 8px;height:38px;border:1px solid var(--line);border-radius:var(--r,3px);background:var(--panel);color:var(--ink);font-weight:500;font-size:12.5px}
+.ctxFlex input{width:112px;height:30px}
+.ctxFlex svg{display:none}
+
+/* ───────── Cantos: barras e menus flutuantes do palco seguem o raio do aplicativo ───────── */
+.quickBar,.quickAlign,.rigMore,.toolFly,.turnBar,.vtools,.compactVA{border-radius:var(--r,3px)}
+.rigMore>button,.rigMore .rigSoft{border-radius:var(--r,3px)}

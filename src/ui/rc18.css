@@ -1,0 +1,15 @@
+/* RC18: seleção múltipla de projetos */
+.heading-actions{display:flex;align-items:center;gap:6px}.heading-actions .text-action{min-height:44px;padding:0 8px}
+.project-open{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.project-check{flex:none;width:24px;height:24px;border:2px solid var(--mute);border-radius:4px;display:grid;place-items:center;color:#fff;background:var(--panel3)}
+.project-row.picked{background:color-mix(in srgb,var(--accent) 12%,var(--panel3))}.project-row.picked .project-check{background:var(--fill);border-color:var(--fill)}
+.pick-bar{flex:none;display:flex;align-items:center;gap:8px;padding:8px 14px calc(8px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);position:sticky;bottom:0;z-index:8}
+.pick-bar strong{flex:1;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}.pick-bar .desk-button{height:44px;min-height:44px;flex:none}
+.pick-bar+.desk-footer{display:none}
+:is(.pick-bar .desk-button,.mf .btn).danger{background:#b3261e;border-color:#b3261e;color:#fff}.pick-bar .desk-button:disabled{opacity:.42}
+.pick-warn{margin:0 0 10px;line-height:1.45}.pick-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);max-height:46dvh;overflow:auto}
+.pick-list li{display:flex;align-items:center;gap:10px;padding:7px 9px}.pick-list li+li{border-top:1px solid var(--line)}.pick-list li>span:last-child{min-width:0}.pick-list b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick-list small{color:var(--mute)}.pick-list .project-thumb{width:56px;flex:none}
+@media(min-width:761px){.project-list.picking .project-cols{padding-left:44px}.project-list.picking .project-open{grid-template-columns:24px 56px minmax(0,1fr) 112px 72px 140px 116px 78px}}
+@media(min-width:761px) and (max-width:900px){.project-list.picking .project-open{grid-template-columns:24px 56px minmax(0,1fr) 96px 56px 100px 100px 64px}}
+.atelier.picking .edition{display:none}
+@media(max-width:760px){.pick-bar{position:fixed;left:0;right:0;bottom:0;z-index:20}.atelier.picking .desk-content{padding-bottom:84px}}

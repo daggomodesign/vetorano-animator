@@ -1,0 +1,13 @@
+/* ===== 1.0.0-rc.3: modos com o mesmo nome no telemóvel e no computador =====
+   As etiquetas completas («Personagens», «Rigging», «Composição») nunca são cortadas:
+   cada separador ocupa a largura do seu texto e o espaço restante é repartido em partes iguais. */
+.studio .modes .modeb { flex: 1 1 auto; padding-inline: 1px; }
+.studio .modes .modeb span { max-width: none; overflow: visible; text-overflow: clip; }
+@media (max-width: 359px) {
+  .studio .modes .modeb { font-size: 9px; letter-spacing: -0.1px; }
+}
+/* Telemóvel na horizontal: a coluna de modos alarga até caber a etiqueta mais comprida. */
+@media (min-width: 600px) and (max-width: 899px) and (max-height: 560px) {
+  .app:has(.editColumn .timelineDock:not(.expanded)) .modes { width: var(--modes-w, 62px); }
+  .editColumn:has(.timelineDock:not(.expanded)) { margin-left: var(--modes-w, 62px); }
+}
