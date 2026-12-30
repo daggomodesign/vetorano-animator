@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0-rc.19';
+export const APP_VERSION = '1.0.0-rc.20';
 export const APP_TITLE = 'Vetorano Animator';
 export function edition(version:string){
  const [base,tag]=version.split('-');
