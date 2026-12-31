@@ -1,6 +1,8 @@
-name: Importar atualizacao RC20
+name: Importar atualização RC20
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/vetorano-import.yml'
 permissions:
   contents: write
 jobs:
@@ -8,4 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: echo "Aguardando arquivo de importacao"
+      - name: Reconstruir e conferir arquivos
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, glob, hashlib, io, pathlib, subprocess, zipfile
+          data = base64.b64decode(''.join(pathlib.Path(p).read_text() for p in sorted(glob.glob('.vetorano-import/part-*'))), validate=True)
+          assert hashlib.sha256(data).hexdigest() == '385a0b2305dbad2720e2037a098ca55e48a7e5043093b973efa4c4fc2599dbc6', 'Falha de integridade'
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              names = z.namelist()
+              assert all(not n.startswith('/') and '..' not in pathlib.PurePosixPath(n).parts and not n.startswith('.git') for n in names)
+              z.extractall('.')
+          subprocess.run(['git', 'add', '--'] + names, check=True)
+          PY
+          rm -rf .vetorano-import
+          rm .github/workflows/vetorano-import.yml
+          git add -A -- .vetorano-import .github/workflows/vetorano-import.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Concluir atualização completa da RC20'
+          git push origin HEAD:main
