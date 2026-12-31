@@ -76,15 +76,15 @@ export function sceneFxMoveTransform(shot: Shot, f: number, W: number, H: number
     const k = it.intensity ?? 1;
     if (it.type === 'zoomIn') s *= 1 + 0.38 * k * (1 - easeOut(t));         // entra chegando perto e assenta
     else if (it.type === 'zoomOut') s *= 1 + 0.45 * k * easeIn(t);            // sai afastando ou aproximando forte
-    else if (it.type === 'shake') { const amp = 18 * k * (1 - t); dx += Math.sin(f * 2.6) * amp; dy += Math.cos(f * 3.8) * amp; }
+    else if (it.type === 'shake') { const amp = 18 * k * (1 - t); dx += Math.sin(f * 2.6) * amp; dy += Math.cos(f * 3.8) * amp; s *= 1 + (2.4 * amp) / W; } // um pouco mais perto, para o tremor nunca mostrar a borda do cenário
   }
   if (Math.abs(s - 1) < 1e-5 && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return '';
   const cx = W / 2, cy = H / 2;
-  return `${dx || dy ? `translate(${f2(dx)} ${f2(dy)}) ` : ''}${s !== 1 ? `translate(${cx} ${cy}) scale(${f2(s)}) translate(${-cx} ${-cy})` : ''}`.trim();
+  return `${dx || dy ? `translate(${f2(dx)} ${f2(dy)}) ` : ''}${s !== 1 ? `translate(${cx} ${cy}) scale(${+s.toFixed(5)}) translate(${-cx} ${-cy})` : ''}`.trim();
 }
 
 /** Camadas de cor da cena inteira (fade in/out, flash, letterbox) — desenhadas por cima da composição. */
-export function sceneFxOverlaySVG(shot: Shot, f: number, W: number, H: number): string {
+export function sceneFxOverlaySVG(shot: Shot, f: number, W: number, H: number, pre = ''): string {
   const list = shot.sceneFx ?? []; if (!list.length) return '';
   let out = '', defs = '';
   for (const it of list) {
@@ -97,8 +97,8 @@ export function sceneFxOverlaySVG(shot: Shot, f: number, W: number, H: number): 
     else if (it.type === 'letterbox') { const bh = H * 0.13 * k * smooth(t); if (bh > 0.4) out += `<rect width="${W}" height="${f2(bh)}" fill="#000000"/><rect y="${f2(H - bh)}" width="${W}" height="${f2(bh)}" fill="#000000"/>`; }
     else if (it.type === 'vignette') {
       const op = smooth(t) * k; if (op < 0.01) continue;
-      if (!defs) defs = `<defs><radialGradient id="sfxVig" cx="50%" cy="50%" r="72%"><stop offset="45%" stop-color="#000000" stop-opacity="0"/><stop offset="100%" stop-color="#000000" stop-opacity="0.85"/></radialGradient></defs>`;
-      out += `<rect width="${W}" height="${H}" fill="url(#sfxVig)" opacity="${f2(op)}"/>`;
+      if (!defs) defs = `<defs><radialGradient id="${pre}sfxVig" cx="50%" cy="50%" r="72%"><stop offset="45%" stop-color="#000000" stop-opacity="0"/><stop offset="100%" stop-color="#000000" stop-opacity="0.85"/></radialGradient></defs>`;
+      out += `<rect width="${W}" height="${H}" fill="url(#${pre}sfxVig)" opacity="${f2(op)}"/>`;
     }
   }
   return defs ? defs + out : out;
