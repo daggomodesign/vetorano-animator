@@ -6,6 +6,7 @@ import { ATELIER_SCENES, drawAtelierScene } from './atelier-scenes';
 import {featured,compose} from './collection';
 import {buildTurnFoxShot} from './turnfox';
 import {montarFilme} from './ponto/filme';
+import { montarPasseio } from './passeio';
 import { articulateProject } from './juntas';
 // Criação de projetos e modelos (templates) — cada modelo é um projeto real e editável.
 import type { Asset, Project } from '../core/types';
@@ -50,6 +51,7 @@ const definitions: TemplateDef[] = [
   } },
   {id:'ponto',name:'Ponto de fuga',category:'Curtas',desc:'2min12s com Lia e Pingo. Explore 25 planos, expressões, curvas e trilha original com o botão Estudar. O template permanece intacto.',
     build:()=>{const film=montarFilme(blankProject('Ponto de fuga',1280,720,24,'Curtas',false));articulateProject(film.project,'ponto');return film}},
+  { id: 'passeio', name: 'Um passeio (1.0)', desc: 'Quatro planos: cenário em loop preso ao passo, câmera por intervalos, linguagem visual, texto, transições e três faixas de som. Tudo editável.', category: 'Curtas', cover: 62, build: () => montarPasseio(blankProject('Um passeio', 1280, 720, 24, 'Curtas')) },
   ...ATELIER_SCENES.map(def => ({ ...def, cover:0, build: () => {
     const project = blankProject(def.name, 1280, 720, 24, def.category);
     project.meta.template = def.id;
@@ -59,7 +61,7 @@ const definitions: TemplateDef[] = [
   } })),
 ];
 // Continuous velocity at pass-through poses. Leave contacts, holds and custom curves intact.
-export const TEMPLATES=definitions.map((def):TemplateDef=>def.id==='ponto'?def:{...def,build(){
+export const TEMPLATES=definitions.map((def):TemplateDef=>def.id==='ponto'||def.id==='passeio'?def:{...def,build(){
  const result=def.build();articulateProject(result.project,def.id);
  for(const shot of result.project.scenes[0].shots)for(const row of Object.values(shot.tracks))for(const [prop,track] of Object.entries(row)){
   if(!['x','y','rotation','turn','scaleX','scaleY'].includes(prop))continue;
