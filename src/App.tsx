@@ -6,6 +6,7 @@ import { useApp, initPersistence } from './core/store';
 import Manager from './ui/Manager';
 import Studio from './ui/Studio';
 import LabRoom from './lab/ui/Room';
+import './lab/ground';
 import { Dialogs } from './ui/Wizards';
 import { ContextMenu, Toasts } from './ui/widgets';
 import { setLang } from './i18n';
@@ -25,6 +26,7 @@ import './ui/rc12.css';
 import './ui/rc13.css';
 import './ui/rc18.css';
 import './ui/rc21.css';
+import './ui/rc100.css';
 
 // Preserve the chosen hue, limiting luminance for contrasting labels and controls.
 function accent(hex:string,bright:boolean){
