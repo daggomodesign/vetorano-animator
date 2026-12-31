@@ -2,7 +2,7 @@
 // Navegação: rede primeiro (o utilizador recebe sempre a versão publicada), com fallback para a cache quando não há ligação.
 // Outros pedidos do mesmo endereço: cache primeiro. As caches de versões anteriores são removidas na ativação.
 // Nota: o nome da cache tem de mudar em cada versão (o script de entrega confirma-o automaticamente).
-const CACHE = "vetorano-1.0.0-rc.18";
+const CACHE = "vetorano-1.0.0";
 const ANTIGAS = /^(vetorano|vetoranima)-/;
 
 self.addEventListener('install', (e) => {
