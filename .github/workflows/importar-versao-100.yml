@@ -1,0 +1,39 @@
+name: Importar Vetorano 1.0.0
+on:
+  push:
+    paths:
+      - .github/workflows/importar-versao-100.yml
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir e atualizar a partir do ZIP
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, stat, subprocess, zipfile
+          archive = pathlib.Path('vetorano-animator-release-preparation (1).zip')
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == 'fd2744a88f9d0af0930764caa1b7bf7ee0d6cc03c3135c7c48d7a41bef8650bc', 'ZIP mudou'
+          files = []
+          with zipfile.ZipFile(archive) as z:
+              for entry in z.infolist():
+                  name = entry.filename
+                  p = pathlib.PurePosixPath(name)
+                  assert not p.is_absolute() and '..' not in p.parts
+                  assert not p.parts or p.parts[0] not in ('.git', '.github')
+                  assert not stat.S_ISLNK(entry.external_attr >> 16)
+                  if entry.is_dir() or name == 'entrega/Vetorano-Animator-1.0.0-offline.html':
+                      continue
+                  z.extract(entry, '.')
+                  files.append(name)
+          subprocess.run(['git', 'add', '-f', '--'] + files, check=True)
+          PY
+          rm .github/workflows/importar-versao-100.yml
+          git add -A -- .github/workflows/importar-versao-100.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Concluir atualização do Vetorano Animator 1.0.0'
+          git push origin HEAD:main
