@@ -1,0 +1,11 @@
+name: Importar atualizacao RC20
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Aguardando arquivo de importacao"
