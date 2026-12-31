@@ -1,7 +1,10 @@
 // Creator Lab — elenco de partida. São receitas comuns: servem de ponto de começo e podem ser mudadas por inteiro.
+import { towardPonto } from './art21';
 import { newRecipe, type Adj, type Colors, type Recipe, type Slot } from './model';
 
-const mk = (name: string, parts: Partial<Record<Slot, string>>, colors: Partial<Colors>, adj: Record<string, Adj> = {}): Recipe => { const r = newRecipe(name); return { ...r, id: 'starter-' + name, parts: { ...r.parts, ...parts }, colors: { ...r.colors, ...colors }, adj }; };
+/** O elenco de partida usa as tintas do Ponto de Fuga; a pele e a cor dos olhos ficam as de cada um. */
+const inks = (c: Partial<Colors>): Partial<Colors> => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, k === 'skin' || k === 'eye' ? v : towardPonto(v as string, k === 'hair' ? 0.4 : 0.6)]));
+const mk = (name: string, parts: Partial<Record<Slot, string>>, colors: Partial<Colors>, adj: Record<string, Adj> = {}): Recipe => { const r = newRecipe(name); return { ...r, id: 'starter-' + name, parts: { ...r.parts, ...parts }, colors: { ...r.colors, ...inks(colors) }, adj }; };
 export const STARTERS: Recipe[] = [
   mk('Tibúrcio', { head: 'coracao', hair: 'lado', eyes: 'redondos', brows: 'cunha', nose: 'botao', body: 'medio', top: 'tshirt', bottom: 'calcas', shoes: 'tenis' }, { skin: '#f0b890', hair: '#4a2a1c', eye: '#2f7f79', top: '#d9512c', accent: '#f4c84a', bottom: '#2f4a6d', shoes: '#33507a' }),
   mk('Petúnia', { head: 'coracao', hair: 'rabo', eyes: 'grandes', brows: 'arco', nose: 'botao', mouth: 'classica', extra: 'sardas', body: 'magro', arms: 'fino', legs: 'normal', top: 'hoodie', bottom: 'justas', shoes: 'tenis' }, { skin: '#f7d3b2', hair: '#c04a26', eye: '#3c78a8', top: '#2f7f79', accent: '#f6ead0', bottom: '#2b2f3f', shoes: '#d9512c' }),
