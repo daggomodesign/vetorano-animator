@@ -319,7 +319,10 @@ export function buildAnimatedSVG(p: Project, shot: Shot, step = 1): { svg: strin
     if (Object.keys(d).length) smil.set(o.id, d);
   }
   const unsupported: string[] = [];
+  // a ordem das peças de um ângulo que nunca aparece neste plano não faz falta ao resultado: não merece aviso
+  const unseen = (id: string) => evs.every((e) => { for (let r = e.byId.get(id); r; r = r.o.parent ? e.byId.get(r.o.parent) : undefined) if (r.off) return true; return false; });
   for (const o of shot.objects) for (const [prop, t] of Object.entries(shot.tracks[o.id] || {})) {
+    if (prop === 'z' && t.k.length > 1 && unseen(o.id)) continue;
     if (!ANIMATED.has(prop) && o.d.sw !== prop && !((prop === 'reveal' || prop === 'phase') && smil.get(o.id)?.frames) && t.k.length > 1) unsupported.push(`${o.name}.${prop}`);
     if (o.d.paint && o.d.paint.k !== 'solid' && (prop === 'fill' || prop === 'fill2') && t.k.length > 1) unsupported.push(`${o.name}.${prop} (gradiente/padrão)`);
   }

@@ -25,7 +25,7 @@ export function build(r: Recipe, views: View[] = viewsOf(r), v14 = false): Obj[]
   if (r.shadow) add('ellipse', 'shadow', 'Sombra', { rx: 40, ry: 6, y: 1.5, fill: '#1c1420', opacity: 0.2, strokeWidth: 0 }, {}, root, 'shadow');
   for (const v of views) {
     const V = VIEWS[v], b = V.base, m = measure(r, v), c: A.Ctx = { r: era.old ? r : alias(r), v, b, m }, near = V.near, far: Side = near === 'R' ? 'L' : 'R', val = v14 ? M14.project(r, m, v, M14.REST) : project(r, m, v, REST);
-    const K = (k: string) => `${v}/${k}`, pv = (k: string) => { const o: any = {}; for (const q in val) if (q.startsWith(k + '.') && !q.slice(k.length + 1).includes('.')) o[q.slice(k.length + 1)] = Math.round(val[q] * 1000) / 1000; return o; };
+    const K = (k: string) => `${v}/${k}`, pv = (k: string) => { const o: any = {}; for (const q in val) if (q.startsWith(k + '.') && !q.slice(k.length + 1).includes('.') && q !== 'head.z') o[q.slice(k.length + 1)] = Math.round(val[q] * 1000) / 1000; return o; };
     const pc = (s: Slot) => s + ':' + r.parts[s];
     const G = (k: string, n: string, up: Obj, p: any = {}, d: any = {}) => add('group', K(k), n, { ...p, ...pv(k) }, d, up, k);
     const pin = (k: string, n: string, up: Obj, p: any = {}, d: any = {}) => { const o = G(k, n, up, p, d); o.d.joint = { mode: 'pin', r0: o.p.rotation || 0 }; return o; };

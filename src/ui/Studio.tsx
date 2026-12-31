@@ -12,6 +12,7 @@ import PropsPanel, { ContextBar } from './Props';
 import LayersPanel from './LayersPanel';
 import { ProjPanel, RigPanel } from './Panels';
 import LabBar, { ResourceSheet, SeqPanel } from '../lab/ui/LabBar';
+import ActionFrom from '../lab/ui/ActionFrom';
 import { goLab } from '../lab/store';
 import TurnBar from './TurnBar';
 import { KeyBadge } from './KeyDock';
@@ -330,7 +331,7 @@ export default function Studio() {
             <button className="btn" onClick={()=>dispatchEvent(new CustomEvent('va-pen',{detail:'cancel'}))}>{t('Cancelar')}</button>
           </div>}
           </div>
-          {seq && <SeqPanel />}{!wide && <Sheet />}
+          {seq && <SeqPanel />}{low && S.sheet === 'from' && <ActionFrom />}{!wide && <Sheet />}
           {pupFocus && <div className="pupSlot" ref={setPupSlot} />}
           {pupFocus && PUPPET_MODES.includes(S.mode) && bottomBar}
           {!S.zen && !pupFocus && <>

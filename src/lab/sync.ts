@@ -77,7 +77,7 @@ function handTrack(v: Track | null, b: Track | null, now: Track | undefined, r: 
 
 /** Trilhas finais: as da receita com os quadros-chave que a pessoa mexeu, levados para as medidas atuais. */
 export function finalTracks(r: Recipe, fps: number, root: { p: any }, views?: View[]): Record<string, Record<string, Track>> {
-  const T: Record<string, Record<string, Track>> = views ? tracksOf(r, fps, root, views) : Object.fromEntries(Object.entries(played(r, fps, root, era.old ? 0 : era.rc17 ? 17 : era.rc18 ? 18 : GEN, false)).map(([k, v]) => [k, { ...v }])), map = shiftMap(r.ed.at, r, fps);
+  const T: Record<string, Record<string, Track>> = views ? tracksOf(r, fps, root, views) : Object.fromEntries(Object.entries(played(r, fps, root, era.old ? 0 : era.rc17 ? 17 : era.rc18 ? 18 : era.rc20 ? 19 : GEN, false)).map(([k, v]) => [k, { ...v }])), map = shiftMap(r.ed.at, r, fps);
   for (const [k, row] of Object.entries(r.ed.tracks)) for (const [q, { v, b }] of Object.entries(row)) {
     if (views && k.includes('/') && !views.includes(k.split('/')[0] as View)) continue;
     if (q === 'hand' && r.ed.at?.clips.length) { const h = handTrack(v, b, T[k]?.[q], r, map); if (h) (T[k] ??= {})[q] = h; else if (T[k]) delete T[k][q]; continue; }

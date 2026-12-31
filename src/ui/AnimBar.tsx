@@ -117,7 +117,7 @@ export function openCharQuickMenu(x: number, y: number) {
   const s = useApp.getState(), sh = s.shot();
   const root = charRootOf(sh, s.sel[0]) || sh.objects.find((o) => o.visible && o.d.character) || null;
   if (!root) return s.toast(t('Nenhum personagem encontrado neste plano.'));
-  if (root.d.lab) return s.set({ menu: { x, y, title: root.name, items: labActionItems(root.id) } });
+  if (root.d.lab) return s.set({ menu: { x, y, title: t('Ação a partir do quadro {f}', { f: s.frame + 1 }), items: labActionItems(root.id) } });
   const face = [root, ...descendants(sh, root.id)].find((o) => o.type === 'face') ?? null;
   const drawSafe = isDrawSafe(s);
   const items: MenuItem[] = MOTIONS.slice(0, 6).map((m) => ({

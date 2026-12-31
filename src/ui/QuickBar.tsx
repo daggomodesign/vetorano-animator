@@ -54,7 +54,7 @@ function AnimFloatBar({ pupOnly }: { pupOnly?: boolean }) {
   ] : [];
 
   return (
-    <StageBar id={pupOnly ? 'pupAcoes' : 'animAcoes'} label={pupOnly ? 'Atalhos da Marionete' : 'Ações de Animação'} short={pupOnly ? 'Cores' : 'Ações'} icon={pupOnly ? 'layers' : 'key'} movable start={!pupOnly && !phone /* no telemóvel começa recolhida, como no Desenho: o palco fica livre */} cls="animFloatBar">
+    <StageBar id={pupOnly ? 'pupAcoes' : 'animAcoes'} label={pupOnly ? 'Atalhos da Marionete' : 'Ações de Animação'} short={pupOnly ? 'Cores' : 'Atalhos'} icon={pupOnly ? 'layers' : 'key'} movable start={!pupOnly && !phone /* no telemóvel começa recolhida, como no Desenho: o palco fica livre */} cls="animFloatBar">
       {colorEntries.length > 0 && <div className="ctxSwatches animFloatColors"><ColorFields compact entries={colorEntries} /></div>}
       {r0 && <button ref={popBtn} type="button" className={'quickPopBtn' + (opOpen ? ' on' : '')} title={t('Opacidade rápida')} aria-label={t('Opacidade rápida')} onClick={() => setOpOpen(!opOpen)}>{Math.round((r0.p.opacity ?? 1) * 100)}%</button>}
       {!drawSafe && <Bt icon="key" label={t('Gravar pose neste quadro (K)')} run={() => savePoseAction(false)} />}
@@ -172,7 +172,7 @@ export default function QuickBar() {
     </div>
   </div> : null;
 
-  return <StageBar id="acoes" label="Ações rápidas" short="Ações" icon="more" movable start={!compact}>
+  return <StageBar id="acoes" label="Ações rápidas" short="Atalhos" icon="more" movable start={!compact}>
     {alignBox}
     {many ? <>
       <Bt icon="group" label="Agrupar" run={doGroup} /><Bt icon="alignC" label="Alinhar" on={aligning} run={() => setAligning(!aligning)} />

@@ -5,6 +5,7 @@ import { shade } from '../rig/characters';
 import type { Recipe, Side } from './model';
 import { adjOf, era } from './model';
 import { palmPoint } from './art19';
+import { fingersOf, pointFolds, RELAXED } from './art20';
 import { line, oval, spl, tone, warp, wave, type Ctx, type HairDef, type Q, type Sh } from './v14/art';
 
 const r2 = (v: number) => Math.round(v * 100) / 100 + 0, K = 0.5523;
@@ -29,11 +30,11 @@ export function handArt(c: Ctx, s: Side, classic = false): Sh[] {
   const H = (kk: string, n: string, d: PathData, sub: PathData[] = []): Sh => ({ k: kk, n, f: col, w: 0.8, d: W(d), ...(sub.length ? { sub: sub.map(W) } : {}) });
   const F = (x: number, y: number, a2: number, l: number, w: number): Finger => ({ x, y, a: a2, l, w });
   // relaxada: dedos juntos, só a ponta de cada um recortada na silhueta
-  const relaxed = palm(mit ? [F(-0.8, 8, -3, 9.4, 5)] : five ? [F(-4, 8.6, -8, 6.8, 1.75), F(-0.6, 9, -3, 8.6, 1.75), F(2.7, 8.4, 3, 7.2, 1.75)] : [F(-3.2, 8.6, -7, 7.4, 2.5), F(1.6, 8.8, 1, 8.2, 2.5)], F(4.4, 3.6, 22, 7.8, 2.1), 3.8, 5.6);
+  const relaxed = palm(!era.rc20 ? RELAXED[fingersOf(t)].map((f) => F(...f)) : mit ? [F(-0.8, 8, -3, 9.4, 5)] : five ? [F(-4, 8.6, -8, 6.8, 1.75), F(-0.6, 9, -3, 8.6, 1.75), F(2.7, 8.4, 3, 7.2, 1.75)] : [F(-3.2, 8.6, -7, 7.4, 2.5), F(1.6, 8.8, 1, 8.2, 2.5)], F(4.4, 3.6, 22, 7.8, 2.1), 3.8, 5.6);
   const open = palm(mit ? [F(-1.2, 8, -8, 10.6, 5.2)] : five ? [F(-5.2, 6.4, -44, 9.6, 2.05), F(-2, 8.6, -16, 11.4, 2.1), F(2, 8.8, 11, 11.4, 2.1), F(5, 7, 38, 9.8, 2.05)] : [F(-4.6, 6.8, -36, 10.2, 2.5), F(-0.2, 9, -3, 11.6, 2.6), F(4.4, 7.4, 29, 10.4, 2.5)], F(4.6, 1.8, 84, 9.6, 2.3), 3.8, 6);
   const fist: PathData = { closed: true, n: [N(-3.8, -3), N(-6.8, 4.6, 0.4, -4.4, -0.3, 3.4), N(-3.2, 11.6, -2.6, 0.2, 1.6, -0.1), N(0.8, 11.9, -1.4, -0.1, 1.4, 0.1), N(4.6, 11.2, -1.4, 0.4, 2.2, -0.6), N(6.8, 5.2, 0, 3, 0, -4), N(3.8, -3)] }, knuckle = [line([[-1.2, 5], [3, 6.2], [6.4, 5.4]])];
   // dedos dobrados com 3,0 de meia largura: com 3,4 o contorno cruzava o do indicador; as duas linhas dizem que são três dedos fechados
-  const point = palm([F(-2.6, 8, 0, 4.4, era.rc17 ? 3.4 : 3), F(3, 7.6, 2, 15.4, 2.3)], F(4.8, 2.8, 44, 6.6, 2.1), 3.8, 6), folds = era.rc17 ? [] : [line([[-3.9, 7.6], [-3.6, 9.8]]), line([[-1.7, 7.8], [-1.5, 10.2]])];
+  const point = palm([F(-2.6, 8, 0, 4.4, era.rc17 ? 3.4 : 3), F(3, 7.6, 2, 15.4, 2.3)], F(4.8, 2.8, 44, 6.6, 2.1), 3.8, 6), folds = era.rc17 ? [] : !era.rc20 ? pointFolds(t) : [line([[-3.9, 7.6], [-3.6, 9.8]]), line([[-1.7, 7.8], [-1.5, 10.2]])];
   const vic = palm([F(-3, 6.8, -24, 14, 2.3), F(2.4, 7, 17, 14.4, 2.3)], F(4.8, 2.6, 30, 6.2, 2.1), 3.8, 5.4);
   const thumbUp: PathData = palm([F(-1, 7, 0, 5.6, 5.4)], F(4, 2.4, 112, 11, 2.5), 3.8, 6.2);
   const grab: PathData = { closed: true, n: [N(-3.8, -3), N(-6.4, 4.6, 0.3, -3.8, -0.4, 4.6), N(-1.2, 13.2, -3.6, 0, 3, 0), N(5.4, 11, -1.6, 1.8, 1.2, -1.4), N(3.8, 8.6, 1.6, 0.6, -1.6, -0.6), N(1, 7.4), N(4.6, 5.4, -1.6, 0.8, 1.2, -0.6), N(7.4, 3.6, -0.4, 1.4, 0.4, -1.6), N(4, -3)] };

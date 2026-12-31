@@ -1,0 +1,1126 @@
+diff --git a/package-lock.json b/package-lock.json
+index f1523314f4c1072b4688f3ae5b2cc62f2408a867..e5c507c961074b57e8db480de00592a617efddb2 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -29,7 +29,7 @@
+         "jsdom": "^29.1.1",
+         "tailwindcss": "4.1.17",
+         "typescript": "5.9.3",
+-        "vite": "7.3.7",
++        "vite": "7.3.8",
+         "vite-plugin-singlefile": "2.3.0"
+       }
+     },
+@@ -3044,9 +3044,9 @@
+       }
+     },
+     "node_modules/vite": {
+-      "version": "7.3.7",
+-      "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz",
+-      "integrity": "sha512-AHEzTORMbi7/7aXp7w7KZ5+DCUdSeLsJz0grY8xHpc9DHdYb0vQu6DqJfm2tOw3gDExNgPgnJTXxM6syYFHaCA==",
++      "version": "7.3.8",
++      "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
++      "integrity": "sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+diff --git a/package.json b/package.json
+index 548a99a56a1a161e7ed2c3ed68bc3163142b576e..4f315c3c8f64f4ac86872a382c8f505eec25a417 100644
+--- a/package.json
++++ b/package.json
+@@ -30,7 +30,7 @@
+     "jsdom": "^29.1.1",
+     "tailwindcss": "4.1.17",
+     "typescript": "5.9.3",
+-    "vite": "7.3.7",
++    "vite": "7.3.8",
+     "vite-plugin-singlefile": "2.3.0"
+   }
+ }
+diff --git a/src/App.tsx b/src/App.tsx
+index cb2ab3ecaeb1d82b05744b754812b5d969c84f67..025cd04f6ef6b6a2ba9f349885c1d42509f6214c 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -24,6 +24,7 @@ import './ui/rc11.css';
+ import './ui/rc12.css';
+ import './ui/rc13.css';
+ import './ui/rc18.css';
++import './ui/rc21.css';
+ 
+ // Preserve the chosen hue, limiting luminance for contrasting labels and controls.
+ function accent(hex:string,bright:boolean){
+diff --git a/src/core/store.ts b/src/core/store.ts
+index 2b40ce31f148ee4d1e6167429823cfee9320a8da..6c10196628cc162ed6ecf8a744a683326f266729 100644
+--- a/src/core/store.ts
++++ b/src/core/store.ts
+@@ -83,7 +83,7 @@ export interface Menu { x: number; y: number; title?: string; items: MenuItem[]
+ export interface S {
+   /** edição de chave no palco: quadro da chave em edição */ keyEdit: { f: number } | null;
+   parts: boolean; candidates: string[] | null; precision: boolean;
+-  screen: 'manager' | 'studio' | 'lab'; /** folha sobre o editor com os recursos que tinham aba própria até à RC13 */ sheet: 'acervo' | 'elenco' | 'seq' | null; project: Project | null; shotId: string;
++  screen: 'manager' | 'studio' | 'lab'; /** folha sobre o editor com os recursos que tinham aba própria até à RC13 */ sheet: 'acervo' | 'elenco' | 'seq' | /** ação a partir de um quadro */ 'from' | null; project: Project | null; shotId: string;
+   sel: string[]; focus: string | null; tool: ToolId; toolOpts: ToolOpts; mode: Mode; prevMode: Mode;
+   frame: number; playing: boolean; loopMode: 'once' | 'loop' | 'pingpong'; speed: number; range: [number, number] | null; playScope: 'shot' | 'all';
+   /** RC9: revisão do episódio, pedida de propósito («Rever animação»). Só ela usa o enquadramento de exportação; acaba quando a reprodução para e devolve o âmbito anterior. Reproduzir nunca muda de vista sozinho. */ review: { scope: 'shot' | 'all' } | null;
+diff --git a/src/diag/gen20-tests.ts b/src/diag/gen20-tests.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c48f8d22932b97aa92e29a2919a155c201f1bd87
+--- /dev/null
++++ b/src/diag/gen20-tests.ts
+@@ -0,0 +1,94 @@
++// Geração 20: palmas que se encontram, contagem de dedos, vista de costas, expressões, fala, personagens anteriores e «ação a partir do quadro».
++import type { Evald, R, Shot } from '../core/types';
++import { clone } from '../core/util';
++import { ap, flatten } from '../engine/geom';
++import { paintOrder } from '../engine/order';
++import { evalShot, newShot } from '../engine/scene';
++import { build, idOf } from '../lab/build';
++import { actionFrom } from '../lab/from';
++import { GEN, inGen, newClip, newRecipe, noEdits, VIEWS, type ActionId, type Recipe, type Style, type View } from '../lab/model';
++import { ACTIONS, cycleDur, plan } from '../lab/motion';
++import { fingersOf, SMILE } from '../lab/art20';
++import { labShot } from '../lab/store';
++import { absorb, place, tracksOf } from '../lab/sync';
++
++const ok = (c: any, m: string) => { if (!c) throw new Error(m); };
++const STYLES: Style[] = ['upa', 'cartoon'], BODIES = ['magro', 'medio', 'crianca', 'pera', 'redondo', 'forte'], ARMS = ['normal', 'fino', 'forte'], VS: View[] = ['front', 'q', 'side', 'back'], HITS = [6, 17, 28, 39];
++const rec = (action: ActionId, parts: Partial<Recipe['parts']> = {}, style: Style = 'upa'): Recipe => { const r = newRecipe('Teste'); return { ...r, style, parts: { ...r.parts, ...parts }, clips: [newClip(action)] }; };
++const get = (ev: Evald, v: View, k: string): R => ev.byId.get(idOf(`${v}/${k}`))!;
++/** Centro da palma no palco. */
++const palm = (ev: Evald, v: View, q: 'R' | 'L') => ap(get(ev, v, 'hand' + q).m, 0, 7);
++/** Desenho da mão que está à vista, em coordenadas do palco. */
++const drawn = (ev: Evald, v: View, q: 'R' | 'L') => get(ev, v, 'hand' + q).kids.filter((k) => !k.off && k.o.d.path?.closed).flatMap((k) => flatten(k.o.d.path, 5).map(([x, y]) => ap(k.m, x, y)));
++/** Plano tal como a geração `g` o deixou no projeto. */
++function oldShot(r: Recipe, g: number, dur = 120): { sh: Shot; id: string } {
++  const sh = newShot('antigo', dur); sh.objects = inGen(g, () => build({ ...r, ed: noEdits() })); const root = sh.objects[0]; root.p.x = 300; root.p.y = 500; root.d.lab = { ...clone(r), v: 2, g };
++  const T = inGen(g, () => tracksOf(r, 24, root)); for (const k in T) { const o = k === 'root' ? root : sh.objects.find((x) => x.id === idOf(k)); if (o) sh.tracks[o.id] = clone(T[k]); } return { sh, id: root.id };
++}
++const mouthOf = (a: ActionId, f: number) => { const sh = labShot(rec(a), 0, 24, true); return Math.round(Number(get(evalShot(sh, f, 24), 'front', 'mouth').p.viseme) || 0); };
++
++export const GEN20: { name: string; fn: () => string | Promise<string> }[] = [
++  { name: 'G20 · Aplauso: as palmas encontram-se e nunca se atravessam (corpos, estilos e vistas)', fn: () => {
++    let n = 0, worst = 0; for (const style of STYLES) for (const body of BODIES) for (const arms of ARMS) for (const [i, v] of VS.entries()) {
++      const sh = labShot(rec('clap', { body, arms }, style), i, 24, true), tag = `${style} ${body} ${arms} ${v}`; let far = 0;
++      for (let f = 0; f < 48; f++) {
++        const ev = evalShot(sh, f, 24), R = palm(ev, v, 'R'), L = palm(ev, v, 'L'), d = Math.hypot(R[0] - L[0], R[1] - L[1]); far = Math.max(far, d); n++;
++        if (HITS.includes(f)) ok(d < 17, `${tag} quadro ${f}: palmas a ${d.toFixed(1)} no contacto`);
++        if (v === 'front') { const over = Math.max(...drawn(ev, v, 'R').map((p) => p[0])) - Math.min(...drawn(ev, v, 'L').map((p) => p[0])); worst = Math.max(worst, over); ok(over < 2.6, `${tag} quadro ${f}: as mãos cruzam-se ${over.toFixed(1)}`); if (HITS.includes(f)) ok(over > -3, `${tag} quadro ${f}: as mãos não chegam a tocar-se (${over.toFixed(1)})`); }
++        if (v === 'back') { const s = R[0] - L[0]; ok(s > -1, `${tag} quadro ${f}: mãos trocadas de lado`); }
++      }
++      ok(far > (v === 'side' ? 11 : 15), `${tag}: a mão quase não abre (${far.toFixed(1)})`);
++    } return `${n} quadros; sobreposição máxima ${worst.toFixed(1)}`;
++  } },
++  { name: 'G20 · Mãos: a mesma contagem de dedos em repouso, aberta e a apontar', fn: () => {
++    let n = 0; for (const style of STYLES) for (const hands of ['quatro', 'cinco', 'simples', 'luvas']) for (const [i, v] of VS.entries()) for (const q of ['R', 'L']) {
++      const objs = labShot(rec('idle', { hands }, style), i, 24, false).objects, of = (k: string) => objs.find((o) => o.d.lk === `${v}/hand${q}.${k}`)!, tag = `${style} ${hands} ${v} ${q}`, nodes = (k: string) => of(k).d.path!.n.length;
++      ok(nodes('relax') === nodes('open'), `${tag}: ${nodes('relax')} nós em repouso e ${nodes('open')} aberta`); ok((of('relax').d.path!.n.length - 7) / 4 === fingersOf(hands), `${tag}: ${(nodes('relax') - 7) / 4} dedos`);
++      ok((of('point').d.sub?.length ?? 0) === Math.max(0, fingersOf(hands) - 2), `${tag}: riscos dos dedos fechados`); n++;
++    } return `${n} mãos`;
++  } },
++  { name: 'G20 · De costas: quem se inclina para a frente afasta-se de quem vê', fn: () => {
++    const at = (a: ActionId, f: number) => { const ev = evalShot(labShot(rec(a), 3, 24, true), f, 24), L = paintOrder(ev.roots, ev.byId).map((r) => String(r.o.d.lk)); return { y: get(ev, 'back', 'head').m[5], head: L.indexOf('back/skull'), body: L.indexOf('back/torso.body'), hands: ['R', 'L'].map((q) => L.findIndex((k) => k.startsWith(`back/hand${q}.`))), ev }; }, up = at('idle', 0);
++    ok(up.head > up.body, 'de pé, a cabeça fica à frente do tronco');
++    for (const [a, fs] of [['bow', [24, 30, 40]], ['sad', [0, 30, 54, 90, 110]]] as [ActionId, number[]][]) for (const f of fs) { const x = at(a, f); ok(x.head >= 0 && x.head < x.body, `${a} ${f}: cabeça à frente das costas`); ok(x.y > up.y + (a === 'bow' ? 18 : 3), `${a} ${f}: a cabeça não baixa`); }
++    for (const a of ['clap', 'laugh', 'bow'] as ActionId[]) for (let f = 0; f < 48; f += 3) { const x = at(a, f); ok(x.hands.every((h) => h < x.body), `${a} ${f}: mão pintada por cima das costas`); }
++    // a mão no peito não pode aparecer do outro lado do corpo
++    for (const f of [24, 30, 40]) { const { ev } = at('bow', f), R = palm(ev, 'back', 'R'); ok(R[0] > -4, `bow ${f}: a mão direita saiu pelo lado esquerdo`); } return 'tristeza, vénia, riso e aplauso';
++  } },
++  { name: 'G20 · Expressões: o sorriso só aparece onde faz sentido, e é mais pequeno', fn: () => {
++    const seen = new Map<ActionId, Set<number>>(); for (const a of ACTIONS) { const s = new Set<number>(), sh = labShot(rec(a.id), 0, 24, true); for (let f = 0; f < a.dur; f += 2) s.add(Math.round(Number(get(evalShot(sh, f, 24), 'front', 'mouth').p.viseme) || 0)); seen.set(a.id, s); }
++    const smiles = (a: ActionId) => seen.get(a)!.has(9) || seen.get(a)!.has(SMILE);
++    for (const a of ['idle', 'walk', 'run', 'sad', 'angry', 'surprise', 'point', 'shrug'] as ActionId[]) ok(!smiles(a), a + ' não devia sorrir'); for (const a of ['wave', 'happy', 'clap', 'laugh', 'dance', 'bow'] as ActionId[]) ok(smiles(a), a + ' devia sorrir');
++    const kinds = new Set([...seen.values()].map((s) => [...s].sort((x, y) => x - y).join())); ok(kinds.size >= 14, `só ${kinds.size} combinações de boca em ${ACTIONS.length} ações`);
++    const wide = (g: number, i: number) => { const o = inGen(g, () => build(rec('idle'), ['front'])).find((x) => x.d.lk === (i === 9 ? 'front/mouth.9.cav' : `front/mouth.${i}`))!, xs = o.d.path!.n.map((q: any) => q.x), ys = o.d.path!.n.map((q: any) => q.y); return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]; }, a = wide(19, 9), b = wide(20, 9), c = wide(19, 0), d = wide(20, 0);
++    ok(b[0] < a[0] * 0.8 && b[1] < a[1] * 0.8, 'o riso não encolheu'); ok(d[1] < c[1] * 0.5 && d[0] < c[0], 'o repouso ainda sorri'); return `${kinds.size} rostos diferentes; riso ${Math.round((b[0] / a[0]) * 100)}% da largura anterior`;
++  } },
++  { name: 'G20 · Fala: gestos sem saltos nem repetição, e com descanso', fn: () => {
++    let top = 0; for (const [i, v] of VS.entries()) {
++      const sh = labShot(rec('talk'), i, 24, true), rows = Array.from({ length: 121 }, (_, f) => evalShot(sh, f, 24)); let flips = 0, rest = 0;
++      for (const q of ['R', 'L']) for (const part of ['arm', 'fore', 'hand']) for (let f = 1; f <= 120; f++) { let d = Math.abs(Number(get(rows[f], v, part + q).p.rotation) - Number(get(rows[f - 1], v, part + q).p.rotation)) % 360; if (d > 180) d = 360 - d; top = Math.max(top, d); ok(d < 30, `${v} ${part}${q} quadro ${f}: salto de ${d.toFixed(0)}°`); }
++      for (const q of ['R', 'L']) for (let f = 1; f <= 120; f++) if (get(rows[f], v, 'hand' + q).p.hand !== get(rows[f - 1], v, 'hand' + q).p.hand) flips++;
++      for (let f = 0; f < 120; f++) if (['R', 'L'].some((q) => palm(rows[f], v, q as 'R')[1] > get(rows[f], v, 'hips').m[5] - 4)) rest++; ok(flips <= 14, `${v}: ${flips} trocas de desenho da mão`); ok(rest >= 40, `${v}: só ${rest} quadros de descanso`);
++    } return `rotação máxima ${top.toFixed(0)}° por quadro`;
++  } },
++  { name: 'G20 · Tempos: nenhuma ação mudou de duração em relação à geração anterior', fn: () => {
++    for (const a of ACTIONS) { const c = newClip(a.id), was = inGen(19, () => [cycleDur(c, 24), plan({ ...rec(a.id), clips: [c, { ...newClip('idle', 90), pin: true }] }, 24).total]), now = [cycleDur(c, 24), plan({ ...rec(a.id), clips: [c, { ...newClip('idle', 90), pin: true }] }, 24).total]; ok(was.join() === now.join(), `${a.id}: ${was} → ${now}`); } return `${ACTIONS.length} ações`;
++  } },
++  { name: 'G20 · Personagens da RC19 e da RC20: nada muda sozinho e os retoques ficam', fn: () => {
++    let n = 0; for (const a of ['idle', 'clap', 'talk', 'bow', 'laugh', 'sad'] as ActionId[]) for (const style of STYLES) {
++      const r = { ...rec(a, { body: 'redondo', hands: 'cinco' }, style), name: 'Baltazar' }, { sh, id } = oldShot(r, 19), clean = absorb(sh, id, 24), tag = `${a} ${style}`; ok(!Object.keys(clean.ed.layers).length && !Object.keys(clean.ed.tracks).length, tag + ': o desenho antigo foi tomado por retoque: ' + Object.keys({ ...clean.ed.layers, ...clean.ed.tracks }).slice(0, 3));
++      const o = (k: string) => sh.objects.find((x) => x.d.lk === k)!; o('front/handR.relax').p.fill = '#00ff00'; o('front/skull').p.fill = '#ff0000'; (sh.tracks[o('front/head').id] ??= {}).rotation = { k: [{ f: 0, v: 11, i: 'linear' }] }; const arm = o('front/armR').id, rep = place(sh, absorb(sh, id, 24), 24, { x: 0, y: 0, scale: 1 }, id);
++      ok(!rep.notes.length, tag + ': ' + rep.notes[0]); ok(o('front/armR').id === arm, tag + ': ids'); ok(o('front/handR.relax').p.fill === '#00ff00' && o('front/skull').p.fill === '#ff0000', tag + ': cores'); ok(sh.tracks[o('front/head').id]?.rotation?.k.length, tag + ': chaves da cabeça'); ok(sh.objects.find((x) => x.id === id)!.d.lab.g === GEN, tag + ': geração'); n++;
++    } return `${n} personagens`;
++  } },
++  { name: 'Ação a partir do quadro: antes não muda, as seguintes ficam, e o retoque à mão sobrevive', fn: () => {
++    const fps = 24, r = { ...rec('idle'), clips: [newClip('idle'), { ...newClip('clap', 40), pin: true }, { ...newClip('laugh', 80), pin: true }] }, make = () => { const sh = newShot('seq', 120); const { root } = place(sh, clone(r), fps, { x: 300, y: 500, scale: 1 }); return { sh, root }; };
++    const shot = (sh: Shot, f: number) => { const ev = evalShot(sh, f, fps); return VS.flatMap((v) => ['armR', 'foreL', 'handR', 'torso', 'head', 'hips'].map((k) => { const x = [...ev.byId.values()].find((q) => q.o.d.lk === `${v}/${k}`)!; return x.m.map((n) => Math.round(n * 50) / 50); })).flat(); }, near = (a: number[], b: number[]) => a.every((x, i) => Math.abs(x - b[i]) < 0.35);
++    const { sh, root } = make(), head = sh.objects.find((o) => o.d.lk === 'front/head')!, tr = ((sh.tracks[head.id] ??= {}).rotation ??= { k: [] }); tr.k = [...tr.k.filter((k) => k.f !== 8), { f: 8, v: 23, i: 'linear' as const }].sort((a, b) => a.f - b.f); const was = clone(sh), keep = actionFrom(absorb(sh, root, fps), 'talk', 20, 'keep', fps);
++    ok(keep.before?.action === 'idle' && keep.start === 20 && keep.end === 40 && keep.later.length === 2 && keep.settled > 20 && keep.settled <= 40, 'aviso errado: ' + JSON.stringify([keep.start, keep.end, keep.settled])); ok(keep.next.clips.map((c) => c.action + c.at).join() === 'idle0,talk20,clap40,laugh80', 'sequência: ' + keep.next.clips.map((c) => c.action + c.at)); ok(near(shot(sh, 10), shot(was, 10)), 'calcular o aviso mexeu no plano');
++    place(sh, keep.next, fps, { x: 0, y: 0, scale: 1 }, root); for (const f of [0, 5, 8, 13, 19, 20]) ok(near(shot(sh, f), shot(was, f)), `quadro ${f} mudou antes da ação`); for (const f of [70, 78, 100, 115]) ok(near(shot(sh, f), shot(was, f)), `quadro ${f} mudou depois da ação seguinte`); ok(!near(shot(sh, 34), shot(was, 34)), 'a ação nova não se vê');
++    ok(Math.abs(Number(sh.tracks[sh.objects.find((o) => o.d.lk === 'front/head')!.id].rotation.k.find((k) => k.f === 8)?.v) - 23) < 0.5, 'perdeu a chave feita à mão');
++    const b = make(), rest = actionFrom(absorb(b.sh, b.root, fps), 'talk', 20, 'rest', fps); ok(rest.next.clips.map((c) => c.action + c.at).join() === 'idle0,talk20' && rest.end === null && rest.later.length === 2, 'até ao fim'); const swap = actionFrom(r, 'wave', 40, 'keep', fps); ok(swap.swapped?.action === 'clap' && swap.next.clips.map((c) => c.action + c.at).join() === 'idle0,wave40,laugh80', 'trocar a que começa aqui'); const zero = actionFrom(r, 'sad', 0, 'keep', fps); ok(zero.start === 0 && !zero.clip.pin && zero.next.clips.length === 3, 'desde o início'); return 'manter, substituir, trocar e início';
++  } },
++  { name: 'G20 · Boca: a tristeza é triste, a raiva cerra os dentes e a dúvida não sorri', fn: () => { ok(mouthOf('sad', 8) === 10 && mouthOf('angry', 8) === 11 && mouthOf('surprise', 20) === 4 && mouthOf('shrug', 40) === 13 && mouthOf('clap', 8) === SMILE && mouthOf('idle', 40) === 0, 'boca trocada'); void VIEWS; return 'seis emoções'; } },
++];
+diff --git a/src/diag/selftests.ts b/src/diag/selftests.ts
+index 2c0a889581ef2b8fc89869919d9edcc00a4489a5..d57fa8bcf03ba885902d5e3d9cb32f22870156bf 100644
+--- a/src/diag/selftests.ts
++++ b/src/diag/selftests.ts
+@@ -24,6 +24,7 @@ import { DOBRAS } from './dobras-tests';
+ import { JUNTAS } from './juntas-tests';
+ import { RC11 } from './rc11-tests';
+ import { RC18 } from './rc18-tests';
++import { GEN20 } from './gen20-tests';
+ 
+ export interface TestResult { name: string; ok: boolean; ms: number; msg: string; skipped?: boolean }
+ interface T { name: string; browser?: boolean; fn: () => any | Promise<any> }
+@@ -57,7 +58,7 @@ const expectWorldShift = (shot: Shot, map: Map<string, string>, frames: number[]
+ };
+ 
+ export const TESTS: T[] = [
+-  ...DOBRAS, ...JUNTAS, ...RC11, ...RC18,
++  ...DOBRAS, ...JUNTAS, ...RC11, ...RC18, ...GEN20,
+   { name: 'Agrupar preserva todos os irmãos, a ordem visual e as subcamadas', fn: () => {
+     const sh = newShot(), face = newObj('group'), eye = newObj('ellipse'), light = newObj('ellipse'), iris = newObj('ellipse');
+     const before = [eye, iris, light];
+diff --git a/src/i18n/en-lab.ts b/src/i18n/en-lab.ts
+index c5893e5f414076a1753f25be8625bc7647a1ddaf..9fd3d37f6ffc5b300c80fc2cbc3805f639131ea3 100644
+--- a/src/i18n/en-lab.ts
++++ b/src/i18n/en-lab.ts
+@@ -36,8 +36,6 @@ export const enLab: Record<string, string> = {
+   "Personagem do Creator Lab": "Creator Lab character",
+   "Ações e sequência": "Actions and sequence",
+   "Editar no Lab": "Edit in the Lab",
+-  "Ação a partir deste quadro…": "Action from this frame…",
+-  "Mudar de ângulo só a partir daqui…": "Change angle only from here…",
+   "Ângulo a partir do quadro {f}": "Angle from frame {f}",
+   "Boca neste quadro…": "Mouth on this frame…",
+   "Recolher esta barra": "Collapse this bar",
+@@ -113,6 +111,59 @@ export const enLab: Record<string, string> = {
+   "Total": "Total",
+ };
+ // RC18
++// Ação a partir do quadro, bocas novas e barra do personagem
++Object.assign(enLab, {
++  "Ação a partir do quadro": "Action from frame",
++  "A partir do quadro": "From frame",
++  "Atalhos": "Shortcuts",
++  "Quadro onde a ação começa": "Frame where the action starts",
++  "Um quadro antes": "One frame back",
++  "Um quadro depois": "One frame forward",
++  "Pré-visualização de «{n}»": "Preview of “{n}”",
++  "Até ao quadro {f}": "Up to frame {f}",
++  "Pausa": "Pause",
++  "não muda": "unchanged",
++  "Personagem de versão anterior: passa para os movimentos novos. Os seus retoques ficam.": "Character from an earlier version: it moves to the new motion. Your edits stay.",
++  "Desde o início do plano": "From the start of the shot",
++  "troca": "replaces",
++  "Do quadro {a} ao {b}": "From frame {a} to {b}",
++  "Do quadro {a} até ao fim": "From frame {a} to the end",
++  "passagem suave até ao quadro {f} ({s} s)": "smooth blend until frame {f} ({s} s)",
++  "Depois": "Then",
++  "Sai da sequência": "Leaves the sequence",
++  "Até onde vai a ação": "How far the action goes",
++  "Até à próxima ação": "Until the next action",
++  "Até ao fim do plano": "To the end of the shot",
++  "As ações aplicam-se no modo Animação.": "Actions are applied in Animation mode.",
++  "Aplicar «{n}» a partir do quadro {f}": "Apply “{n}” from frame {f}",
++  "«{n}» do quadro {a} ao {b}. O resto ficou como estava.": "“{n}” from frame {a} to {b}. Everything else stayed as it was.",
++  "«{n}» do quadro {a} até ao fim.": "“{n}” from frame {a} to the end.",
++  "Desfazer repõe as ações que saíram.": "Undo brings back the actions that left.",
++  "Ação a partir do quadro {f}…": "Action from frame {f}…",
++  "Ação a partir do quadro {f}": "Action from frame {f}",
++  "escolher, ver e aplicar": "choose, preview and apply",
++  "ordem, duração, velocidade e intensidade": "order, duration, speed and intensity",
++  "Mudar de ângulo a partir do quadro {f}…": "Change angle from frame {f}…",
++  "do Q{f}": "from F{f}",
++  "Aplaudir": "Clap",
++  "Pensar": "Think",
++  "Susto": "Startle",
++  "Apontar": "Point",
++  "Encolher os ombros": "Shrug",
++  "Rir": "Laugh",
++  "Dançar": "Dance",
++  "Vénia": "Bow",
++  "Palmas ritmadas diante do peito": "Rhythmic claps in front of the chest",
++  "Mão no queixo, olhar para cima e uma ideia": "Hand on chin, a look up and an idea",
++  "Salta para trás, de mãos abertas, e recompõe-se": "Jumps back with open hands, then recovers",
++  "Estende o braço, aponta e olha para lá": "Reaches out, points and looks there",
++  "«Sei lá»: ombros para cima e palmas abertas": "“No idea”: shoulders up and open palms",
++  "Gargalhada de mãos na barriga": "Belly laugh with hands on the stomach",
++  "Balança as ancas e marca o compasso com os braços": "Sways the hips and keeps time with the arms",
++  "Agradece com uma vénia, de mão ao peito": "Bows in thanks, hand on chest",
++  "Sorriso": "Smile",
++  "Dúvida": "Doubt",
++});
+ for (const [k, v] of Object.entries({
+   'Ações': 'Actions', 'Braços': 'Arms', 'Ritmo': 'Timing', 'Rig': 'Rig', 'Partes da animação': 'Animation parts', 'Mexer': 'Pose it', 'Valores': 'Values', 'Ordem': 'Order', 'Forma': 'Shape', 'Pose': 'Pose', 'Ver': 'View', 'Peças': 'Parts', 'Ferramentas do rig': 'Rig tools',
+   'Escolha uma peça no desenho ou aqui:': 'Pick a part on the drawing or here:', 'Escolha uma peça para mudar o ponto de rotação.': 'Pick a part to move its pivot point.',
+diff --git a/src/io/export.ts b/src/io/export.ts
+index b0c5ff087c15e8b79d6a3dffa08a0815510939d9..05d5bf82a7e157ec95f534e69b00287e41fcbdc6 100644
+--- a/src/io/export.ts
++++ b/src/io/export.ts
+@@ -319,7 +319,10 @@ export function buildAnimatedSVG(p: Project, shot: Shot, step = 1): { svg: strin
+     if (Object.keys(d).length) smil.set(o.id, d);
+   }
+   const unsupported: string[] = [];
++  // a ordem das peças de um ângulo que nunca aparece neste plano não faz falta ao resultado: não merece aviso
++  const unseen = (id: string) => evs.every((e) => { for (let r = e.byId.get(id); r; r = r.o.parent ? e.byId.get(r.o.parent) : undefined) if (r.off) return true; return false; });
+   for (const o of shot.objects) for (const [prop, t] of Object.entries(shot.tracks[o.id] || {})) {
++    if (prop === 'z' && t.k.length > 1 && unseen(o.id)) continue;
+     if (!ANIMATED.has(prop) && o.d.sw !== prop && !((prop === 'reveal' || prop === 'phase') && smil.get(o.id)?.frames) && t.k.length > 1) unsupported.push(`${o.name}.${prop}`);
+     if (o.d.paint && o.d.paint.k !== 'solid' && (prop === 'fill' || prop === 'fill2') && t.k.length > 1) unsupported.push(`${o.name}.${prop} (gradiente/padrão)`);
+   }
+diff --git a/src/lab/art.ts b/src/lab/art.ts
+index 412c98c0077be33c05c42f66e276a1589de46e7c..f6daf50df1b88b6e165b96cadc6d53f42630eb8d 100644
+--- a/src/lab/art.ts
++++ b/src/lab/art.ts
+@@ -7,6 +7,7 @@ import type { Meas, Recipe, Side, Slot, Style } from './model';
+ import { adjOf, era, VIEWS } from './model';
+ import * as A17 from './art17';
+ import { beard19, type Jaw } from './art19';
++import { MOUTHS20, mouths20 } from './art20';
+ import { slack } from '../engine/flow';
+ import * as C14 from './v14/art';
+ import { flipX, HN, hy, limb, line, mir, oval, spl, tone, tongue, turnPath, warp, wave, type Ctx, type EyeArt, type HairDef, type Q, type Sh } from './v14/art';
+@@ -163,12 +164,12 @@ export function nose(c: Ctx): Sh[] {
+   if (t === 'fino') return [{ ...n, d: W(line([[-1.6, 0], [q ? 2.6 : 1.8, 0.8]])), f: 'none' }];
+   return [{ ...n, d: W(q ? line([[1, -4, 1], [4.6, 2.4, 1], [-0.6, 3, 1]]) : line([[-3.2, 0.4], [0, 2.8], [3.2, 0.4]])), f: 'none' }];
+ }
+-export const MOUTHS = C14.MOUTHS;
++export const MOUTHS = [...C14.MOUTHS, ...MOUTHS20];
+ /** As mesmas doze formas da sincronia labial, à escala do rosto UPA. */
+ export function mouths(c: Ctx): Sh[][] {
+   const k = 0.8 * (0.5 + 0.5 * c.m.hw / 36), S = c.b === 'side', q = c.b === 'q', f = (p: PathData) => warp(p, { w: k, h: k, x: 0, y: 0, r: 0 }), st = c.r.parts.mouth, base = C14.mouths(c).map((l) => l.map((s): Sh => ({ ...s, d: s.d && f(s.d), sub: s.sub?.map(f) })));
+   if (st === 'classica' && !S) base[0] = [{ k: 'line', n: 'Boca', d: warp(line(q ? [[-6.4, -0.4], [0.4, 1.8], [6, -2.6]] : [[-7.4, -1.4], [-1, 1.8], [7.4, -2.6]]), { ...adjOf(c.r, c.v, 'mouth'), x: 0, y: 0 }), f: 'none', w: 1.15 }];
+-  return base;
++  return era.rc20 ? base : mouths20(c, base, f, true);
+ }
+ const jawUpa = (c: Ctx): Jaw => { const h = HD(c); return { front: h.f.filter(([, y]) => y > 0.45), q: h.q.filter(([x, y]) => y > 0.58 && x > -0.7), side: h.s.filter(([x, y]) => y > 0.58 && x > -0.3), mx: c.b === 'side' ? h.sx - 0.26 : c.b === 'q' ? 0.3 : 0, my: 0.815, sx: h.sx }; };
+ export function beard(c: Ctx): Sh[] {
+@@ -359,6 +360,6 @@ for (const [k, l] of Object.entries(A17.PIECES17)) PIECES[k as Slot] = [...PIECE
+ export const piecesOf = (s: Style): Record<Slot, [string, string][]> => (s === 'cartoon' ? { ...C14.PIECES, bag: [['nenhum', 'Nenhuma']] } : PIECES);
+ export type ArtKit = Pick<typeof C14, 'headShape' | 'faceSpots' | 'ears' | 'hair' | 'eye' | 'brow' | 'nose' | 'mouths' | 'beard' | 'glasses' | 'hat' | 'extras' | 'torso' | 'skirt' | 'armArt' | 'handArt' | 'pelvis' | 'shoe' | 'seat'> & { legArt: (c: Ctx, s: Side) => ReturnType<typeof C14.legArt> & { over?: boolean } };
+ const UPA = { headShape, faceSpots, ears, hair, eye, brow, nose, mouths, beard, glasses, hat, extras, torso, skirt, armArt, handArt, pelvis, shoe, seat, legArt } as unknown as ArtKit;
+-const CLASSIC = { ...C14, beard: (c: Ctx) => (era.rc18 ? C14.beard(c) : beard19(c, C14.jaw14(c))), handArt: (c: Ctx, s: Side) => (era.old ? C14.handArt(c, s) : A17.handArt(c, s, true)) } as unknown as ArtKit;
++const CLASSIC = { ...C14, mouths: (c: Ctx) => (era.rc20 ? C14.mouths(c) : mouths20(c, C14.mouths(c))), beard: (c: Ctx) => (era.rc18 ? C14.beard(c) : beard19(c, C14.jaw14(c))), handArt: (c: Ctx, s: Side) => (era.old ? C14.handArt(c, s) : A17.handArt(c, s, true)) } as unknown as ArtKit;
+ export const kitOf = (s: Style): ArtKit => (s === 'cartoon' ? CLASSIC : UPA);
+ void (0 as unknown as Meas); void flipX;
+diff --git a/src/lab/art17.ts b/src/lab/art17.ts
+index a323f22fc4181f812a215655f613d7493e2a507c..7fcd8cb0c211e4382567fd64dd204d749afce0a4 100644
+--- a/src/lab/art17.ts
++++ b/src/lab/art17.ts
+@@ -5,6 +5,7 @@ import { shade } from '../rig/characters';
+ import type { Recipe, Side } from './model';
+ import { adjOf, era } from './model';
+ import { palmPoint } from './art19';
++import { fingersOf, pointFolds, RELAXED } from './art20';
+ import { line, oval, spl, tone, warp, wave, type Ctx, type HairDef, type Q, type Sh } from './v14/art';
+ 
+ const r2 = (v: number) => Math.round(v * 100) / 100 + 0, K = 0.5523;
+@@ -29,11 +30,11 @@ export function handArt(c: Ctx, s: Side, classic = false): Sh[] {
+   const H = (kk: string, n: string, d: PathData, sub: PathData[] = []): Sh => ({ k: kk, n, f: col, w: 0.8, d: W(d), ...(sub.length ? { sub: sub.map(W) } : {}) });
+   const F = (x: number, y: number, a2: number, l: number, w: number): Finger => ({ x, y, a: a2, l, w });
+   // relaxada: dedos juntos, só a ponta de cada um recortada na silhueta
+-  const relaxed = palm(mit ? [F(-0.8, 8, -3, 9.4, 5)] : five ? [F(-4, 8.6, -8, 6.8, 1.75), F(-0.6, 9, -3, 8.6, 1.75), F(2.7, 8.4, 3, 7.2, 1.75)] : [F(-3.2, 8.6, -7, 7.4, 2.5), F(1.6, 8.8, 1, 8.2, 2.5)], F(4.4, 3.6, 22, 7.8, 2.1), 3.8, 5.6);
++  const relaxed = palm(!era.rc20 ? RELAXED[fingersOf(t)].map((f) => F(...f)) : mit ? [F(-0.8, 8, -3, 9.4, 5)] : five ? [F(-4, 8.6, -8, 6.8, 1.75), F(-0.6, 9, -3, 8.6, 1.75), F(2.7, 8.4, 3, 7.2, 1.75)] : [F(-3.2, 8.6, -7, 7.4, 2.5), F(1.6, 8.8, 1, 8.2, 2.5)], F(4.4, 3.6, 22, 7.8, 2.1), 3.8, 5.6);
+   const open = palm(mit ? [F(-1.2, 8, -8, 10.6, 5.2)] : five ? [F(-5.2, 6.4, -44, 9.6, 2.05), F(-2, 8.6, -16, 11.4, 2.1), F(2, 8.8, 11, 11.4, 2.1), F(5, 7, 38, 9.8, 2.05)] : [F(-4.6, 6.8, -36, 10.2, 2.5), F(-0.2, 9, -3, 11.6, 2.6), F(4.4, 7.4, 29, 10.4, 2.5)], F(4.6, 1.8, 84, 9.6, 2.3), 3.8, 6);
+   const fist: PathData = { closed: true, n: [N(-3.8, -3), N(-6.8, 4.6, 0.4, -4.4, -0.3, 3.4), N(-3.2, 11.6, -2.6, 0.2, 1.6, -0.1), N(0.8, 11.9, -1.4, -0.1, 1.4, 0.1), N(4.6, 11.2, -1.4, 0.4, 2.2, -0.6), N(6.8, 5.2, 0, 3, 0, -4), N(3.8, -3)] }, knuckle = [line([[-1.2, 5], [3, 6.2], [6.4, 5.4]])];
+   // dedos dobrados com 3,0 de meia largura: com 3,4 o contorno cruzava o do indicador; as duas linhas dizem que são três dedos fechados
+-  const point = palm([F(-2.6, 8, 0, 4.4, era.rc17 ? 3.4 : 3), F(3, 7.6, 2, 15.4, 2.3)], F(4.8, 2.8, 44, 6.6, 2.1), 3.8, 6), folds = era.rc17 ? [] : [line([[-3.9, 7.6], [-3.6, 9.8]]), line([[-1.7, 7.8], [-1.5, 10.2]])];
++  const point = palm([F(-2.6, 8, 0, 4.4, era.rc17 ? 3.4 : 3), F(3, 7.6, 2, 15.4, 2.3)], F(4.8, 2.8, 44, 6.6, 2.1), 3.8, 6), folds = era.rc17 ? [] : !era.rc20 ? pointFolds(t) : [line([[-3.9, 7.6], [-3.6, 9.8]]), line([[-1.7, 7.8], [-1.5, 10.2]])];
+   const vic = palm([F(-3, 6.8, -24, 14, 2.3), F(2.4, 7, 17, 14.4, 2.3)], F(4.8, 2.6, 30, 6.2, 2.1), 3.8, 5.4);
+   const thumbUp: PathData = palm([F(-1, 7, 0, 5.6, 5.4)], F(4, 2.4, 112, 11, 2.5), 3.8, 6.2);
+   const grab: PathData = { closed: true, n: [N(-3.8, -3), N(-6.4, 4.6, 0.3, -3.8, -0.4, 4.6), N(-1.2, 13.2, -3.6, 0, 3, 0), N(5.4, 11, -1.6, 1.8, 1.2, -1.4), N(3.8, 8.6, 1.6, 0.6, -1.6, -0.6), N(1, 7.4), N(4.6, 5.4, -1.6, 0.8, 1.2, -0.6), N(7.4, 3.6, -0.4, 1.4, 0.4, -1.6), N(4, -3)] };
+diff --git a/src/lab/art20.ts b/src/lab/art20.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f3eca54810bd02605f92462ee887f1ca8935bd5
+--- /dev/null
++++ b/src/lab/art20.ts
+@@ -0,0 +1,38 @@
++// Creator Lab — geração 20: a mesma contagem de dedos em todas as poses e bocas mais contidas.
++import type { PathData } from '../core/types';
++import { adjOf } from './model';
++import { line, oval, spl, warp, type Ctx, type Q, type Sh } from './v14/art';
++
++/** Dedos de cada tipo de mão, sem o polegar. Todas as poses partem daqui: a mão não ganha nem perde dedos ao mexer-se. */
++export const fingersOf = (hands: string): number => (hands === 'cinco' ? 4 : hands === 'simples' ? 1 : 3);
++/** Dedos da mão em repouso [x, y, ângulo, comprimento, meia largura]: a silhueta de sempre, com a contagem da mão aberta. */
++export const RELAXED: Record<number, [number, number, number, number, number][]> = {
++  1: [[-0.8, 8, -3, 9.4, 5]],
++  3: [[-3.95, 8.3, -10, 7, 1.75], [-0.6, 8.9, -3, 8.3, 1.75], [2.65, 8.4, 3, 7.5, 1.75]],
++  4: [[-4.65, 7.9, -15, 6.5, 1.45], [-1.85, 8.6, -6, 8, 1.45], [0.95, 8.7, 1, 8.3, 1.45], [3.55, 8.1, 8, 7.2, 1.45]],
++};
++/** Riscos que separam os dedos fechados da mão a apontar: um a menos do que os dedos dobrados. */
++export const pointFolds = (hands: string): PathData[] => { const n = fingersOf(hands) - 1, x0 = -5.6, w = 6 / Math.max(1, n); return Array.from({ length: Math.max(0, n - 1) }, (_, i) => { const x = x0 + (i + 1) * w; return line([[x, 7.7], [x + 0.2, 10.1]]); }); };
++
++/** Formas de boca acrescentadas às doze da sincronia labial. Entram no fim da lista: os números antigos não mudam de sentido. */
++export const SMILE = 12, DOUBT = 13, MOUTHS20 = ['Sorriso', 'Dúvida'];
++/** Bocas da geração 20. O repouso deixa de sorrir, o riso fica mais pequeno, e há um sorriso discreto e uma boca de dúvida para os
++ *  momentos que os pedem. `fit` leva as formas à escala do rosto; `soft`: o repouso do estilo UPA, que nunca foi escalado. */
++export function mouths20(c: Ctx, base: Sh[][], fit: (d: PathData) => PathData = (d) => d, soft = false): Sh[][] {
++  const st = c.r.parts.mouth, a = adjOf(c.r, c.v, 'mouth'), S = c.b === 'side', q = c.b === 'q', small = st === 'pequena' ? 0.72 : st === 'larga' ? 1.22 : 1, kx = small * (S ? 0.66 : q ? 0.88 : 1);
++  const own = (d: PathData) => warp(d, { ...a, x: 0, y: 0 }), W = (d: PathData) => fit(own(d)), X = (x: number) => (S ? (x + 9) * kx - 6 : x * kx), pt = (p: Q[]): Q[] => p.map(([x, y, k]) => [X(x), y, k]);
++  const lips = st === 'labios', ln = (p: Q[], w = 1.15): Sh => ({ k: 'line', n: 'Boca', d: W(line(pt(p))), f: 'none', w: lips ? w * 1.7 : w, ...(lips ? { s: '#b8433f' } : {}) });
++  const out = base.slice(), buck = st === 'dentes' ? base[0].filter((s) => s.k === 'buck') : [];
++  if (soft && st === 'classica' && !S) out[0] = [{ k: 'line', n: 'Boca', d: own(line(q ? [[-4.6, 0.1], [0.4, 0.9], [4.6, -0.7]] : [[-5.4, 0], [-0.6, 1], [5.4, -0.7]])), f: 'none', w: 1.15 }];
++  else if (st !== 'biquinho') out[0] = [ln(S ? [[-7.6, -0.3], [-1.6, 0.9], [4.6, 0.2]] : [[-7, 0], [-1, 1.2], [7, -0.6]]), ...buck];
++  // riso: três quartos do anterior, com os cantos menos puxados
++  const w = 10.8, rest = -3.2, up = 3.9, dn = 8.6, cav: Q[] = S ? [[-w, rest, 1], [-w * 0.2, -up], [w * 0.72, -up * 1.04, 1], [w * 0.62, dn * 0.86, 1], [-w * 0.1, dn]] : [[-w, rest], [-w * 0.55, -up], [w * 0.55, -up], [w, rest], [w * 0.55, dn], [-w * 0.55, dn]], t = 8.4;
++  out[9] = [
++    { k: 'cav', n: 'Boca aberta', d: W(spl(pt(cav))), f: '#6d1f2c', ...(lips ? { s: '#b8433f', w: 1.5 } : {}) },
++    { k: 'teeth', n: 'Dentes', d: W(spl(pt(S ? [[-t * 0.6, -3.1, 1], [t * 0.98, -3.1, 1], [t * 0.94, -0.4, 1], [-t * 0.4, -0.4, 1]] : [[-t, -3.1, 1], [t, -3.1, 1], [t * 0.86, -0.4], [-t * 0.86, -0.4]]))), f: '#ffffff', s: '' },
++    { k: 'tongue', n: 'Língua', d: W(oval(X(S ? 0.5 : 0), 5.2, 5.2 * kx, 2.5)), f: '#e2766f', s: '' },
++  ];
++  out[SMILE] = [ln(S ? [[-8.4, -1.7], [-1.4, 1.9], [5.6, 0.5]] : [[-7.8, -1.7], [-2.6, 1.7], [2.8, 1.6], [7.8, -2]]), ...buck];
++  out[DOUBT] = [ln(S ? [[-8, 1.6], [-2.6, -0.5], [4.8, 0.5]] : [[-7, 1.7], [-2.4, -0.5], [2, 0.6], [7, -1.2]], 1.25)];
++  return out;
++}
+diff --git a/src/lab/build.ts b/src/lab/build.ts
+index e45a32d2fa41c98bfd6681a6cf4ce21f5d7b37ea..ff101b665885dc55b0cd54a230d7e8689f833f08 100644
+--- a/src/lab/build.ts
++++ b/src/lab/build.ts
+@@ -25,7 +25,7 @@ export function build(r: Recipe, views: View[] = viewsOf(r), v14 = false): Obj[]
+   if (r.shadow) add('ellipse', 'shadow', 'Sombra', { rx: 40, ry: 6, y: 1.5, fill: '#1c1420', opacity: 0.2, strokeWidth: 0 }, {}, root, 'shadow');
+   for (const v of views) {
+     const V = VIEWS[v], b = V.base, m = measure(r, v), c: A.Ctx = { r: era.old ? r : alias(r), v, b, m }, near = V.near, far: Side = near === 'R' ? 'L' : 'R', val = v14 ? M14.project(r, m, v, M14.REST) : project(r, m, v, REST);
+-    const K = (k: string) => `${v}/${k}`, pv = (k: string) => { const o: any = {}; for (const q in val) if (q.startsWith(k + '.') && !q.slice(k.length + 1).includes('.')) o[q.slice(k.length + 1)] = Math.round(val[q] * 1000) / 1000; return o; };
++    const K = (k: string) => `${v}/${k}`, pv = (k: string) => { const o: any = {}; for (const q in val) if (q.startsWith(k + '.') && !q.slice(k.length + 1).includes('.') && q !== 'head.z') o[q.slice(k.length + 1)] = Math.round(val[q] * 1000) / 1000; return o; };
+     const pc = (s: Slot) => s + ':' + r.parts[s];
+     const G = (k: string, n: string, up: Obj, p: any = {}, d: any = {}) => add('group', K(k), n, { ...p, ...pv(k) }, d, up, k);
+     const pin = (k: string, n: string, up: Obj, p: any = {}, d: any = {}) => { const o = G(k, n, up, p, d); o.d.joint = { mode: 'pin', r0: o.p.rotation || 0 }; return o; };
+diff --git a/src/lab/from.ts b/src/lab/from.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b430ddea5ae96e7cb7c2ca7da6e1bb35615b146
+--- /dev/null
++++ b/src/lab/from.ts
+@@ -0,0 +1,22 @@
++// «Ação a partir do quadro»: a mesma conta para o aviso, para a pré-visualização e para aplicar. Não toca no plano.
++import type { ActionId, Clip, Recipe } from './model';
++import { newClip } from './model';
++import { actionDef, plan } from './motion';
++
++/** `keep`: as ações que começam depois ficam onde estão. `rest`: a nova vai até ao fim e as seguintes saem da sequência. */
++export type Until = 'keep' | 'rest';
++export interface FromPlan {
++  next: Recipe; /** a ação nova, já na receita */ clip: Clip;
++  /** ação que se vê antes do quadro (null: pausa ou início do plano) */ before: Clip | null;
++  /** ação que começava exatamente aqui e é trocada */ swapped: Clip | null;
++  /** ações que começam depois deste quadro */ later: Clip[];
++  /** primeiro quadro da ação nova, último em que ainda se mistura com a anterior, e quadro em que acaba (null: até ao fim) */ start: number; settled: number; end: number | null;
++}
++export function actionFrom(r: Recipe, action: ActionId, frame: number, until: Until, fps: number): FromPlan {
++  const at = Math.max(0, Math.round(frame)), clips = [...r.clips].sort((a, b) => a.at - b.at), kept = clips.filter((c) => c.at < at), later = clips.filter((c) => c.at > at), swapped = clips.find((c) => c.at === at) ?? null, start = kept.length ? at : 0;
++  const clip: Clip = { ...newClip(action, start), pin: start > 0, times: actionDef(action).stay ? 1 : 0, travel: false };
++  const tail = until === 'keep' ? later.map((c, i) => (i ? c : { ...c, pin: true })) : []; // a seguinte fica presa ao seu quadro: a nova não a empurra
++  const next: Recipe = { ...r, clips: [...kept, clip, ...tail], loop: tail.length ? r.loop : false };
++  const segs = plan(next, fps).segs, own = segs.find((s) => s.c.id === clip.id), prev = plan(r, fps).segs.filter((s) => s.at < at).pop();
++  return { next, clip, before: start && prev && prev.ci >= 0 ? prev.c : null, swapped, later, start, settled: start + (own?.w ?? 0), end: tail.length ? tail[0].at : null };
++}
+diff --git a/src/lab/model.ts b/src/lab/model.ts
+index 361bb9b1b8853368d713ed4813a8ec40d933728b..8e1c9abeea11ea80407fb694667003e87d490c3d 100644
+--- a/src/lab/model.ts
++++ b/src/lab/model.ts
+@@ -6,12 +6,12 @@ import { uid } from '../core/util';
+ 
+ /** Personagens gravados até versões anteriores comparam-se com o desenho que essa versão gerava; só assim se sabe o que a pessoa mudou à mão.
+  *  `old`: até à RC16. `rc17`: desenho e movimento da RC17 original (mãos, acenar, fala), antes da geração 18. */
+-export const era = { old: false, rc17: false, /** até à geração 18: antes dos ombros encaixados, das barbas novas e da palma a apontar */ rc18: false };
+-export function inEra<T>(old: boolean, f: () => T, rc17 = old, rc18 = rc17): T { const was = { ...era }; era.old = old; era.rc17 = old || rc17; era.rc18 = old || rc17 || rc18; try { return f(); } finally { Object.assign(era, was); } }
++export const era = { old: false, rc17: false, /** até à geração 18: antes dos ombros encaixados, das barbas novas e da palma a apontar */ rc18: false, /** até à geração 19 (RC19 e RC20): antes das mãos com alvo, das bocas contidas e da cabeça que se afasta de costas */ rc20: false };
++export function inEra<T>(old: boolean, f: () => T, rc17 = old, rc18 = rc17, rc20 = rc18): T { const was = { ...era }; era.old = old; era.rc17 = old || rc17; era.rc18 = old || rc17 || rc18; era.rc20 = era.rc18 || rc20; try { return f(); } finally { Object.assign(era, was); } }
+ /** Geração atual das camadas escritas no plano. */
+-export const GEN = 19;
++export const GEN = 20;
+ /** Corre `f` com o desenho da geração `g` (sem valor: até à RC16). */
+-export const inGen = <T,>(g: number | undefined, f: () => T): T => inEra(!(g && g >= 17), f, !(g && g >= 18), !(g && g >= 19));
++export const inGen = <T,>(g: number | undefined, f: () => T): T => inEra(!(g && g >= 17), f, !(g && g >= 18), !(g && g >= 19), !(g && g >= 20));
+ export type Side = 'R' | 'L';
+ export type View = 'front' | 'q' | 'side' | 'back' | 'qL' | 'sideL';
+ export interface ViewDef { i: number; n: string; psi: number; flip: 1 | -1; near: Side; base: 'front' | 'q' | 'side' | 'back' }
+diff --git a/src/lab/motion.ts b/src/lab/motion.ts
+index b7bb62432ce5945ee47bf6a479b8e58fef36750c..3893e3090b45ad4fc5e19db3d2c701d02580aff2 100644
+--- a/src/lab/motion.ts
++++ b/src/lab/motion.ts
+@@ -6,6 +6,7 @@ import { evalTrack } from '../engine/anim';
+ import { clamp, lerp } from '../core/util';
+ import type { ActionId, Clip, Meas, Recipe, Side, View } from './model';
+ import { era, measure, VIEWS, viewByIndex, viewsOf } from './model';
++import { tune } from './motion20';
+ 
+ const RAD = Math.PI / 180, r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+ export const SIDES: Side[] = ['R', 'L'];
+@@ -16,10 +17,12 @@ export const REST = {
+   aRp: -4, aRb: 13, eRp: 12, eRb: 8, hRr: 0, hRs: 0, aLp: -4, aLb: 13, eLp: 12, eLb: 8, hLr: 0, hLs: 0,
+   by: 0, bt: 0, eo: 1, em: 0, ld: 0, lt: 0, lx: 0, ly: 0, mo: 0, te: 0, si: 0, se: 0, fx: 0,
+   /** 1: a mão vai tocar o rosto de propósito, por isso o antebraço não se afasta dele */ ft: 0,
++  /** geração 20 — mão levada a um ponto do corpo: k = quanto o alvo manda (0…1), x = para fora (0 meio do peito, 1 ombro, depois em braços), y = altura (0 anca, 1 ombro), z = à frente do corpo */
++  kR: 0, xR: 1, yR: 0.5, zR: 0.2, kL: 0, xL: 1, yL: 0.5, zL: 0.2, /** cotovelos afastados */ ko: 0.5, /** palmas viradas uma para a outra */ pm: 0,
+ };
+-export type Pose = typeof REST; type Chan = keyof Pose;
++export type Pose = typeof REST; export type Chan = keyof Pose;
+ const HOLD = new Set<Chan>(['hRs', 'hLs', 'em', 'mo']);
+-type KF = [number, number];
++export type KF = [number, number];
+ 
+ // ───────────── curvas ─────────────
+ /** Tangentes monótonas: a curva passa pelas chaves sem ressaltos nem paragens. */
+@@ -58,8 +61,8 @@ export function smoothKeys(x: number[], y: number[], loop: boolean): Key[] {
+ export type Vals = Record<string, number>;
+ const MINF = 0.36;
+ /** Vetor 2D → rotação de um membro pendurado e encurtamento; perto de zero, o membro aponta para quem vê e fica com um mínimo. */
+-function aim(x: number, y: number, L: number): { x: number; y: number; rot: number; k: number } {
+-  let l = Math.hypot(x, y); const min = MINF * L; if (l < min) { const s = y < -min * 0.45 ? -1 : 1; x = clamp(x, -min * 0.9, min * 0.9); y = s * Math.sqrt(min * min - x * x); l = min; }
++function aim(x: number, y: number, L: number, least = MINF): { x: number; y: number; rot: number; k: number } {
++  let l = Math.hypot(x, y); const min = least * L; if (l < min) { const s = y < -min * 0.45 ? -1 : 1; x = clamp(x, -min * 0.9, min * 0.9); y = s * Math.sqrt(min * min - x * x); l = min; }
+   return { x, y, rot: -Math.atan2(x, y) / RAD, k: l / L };
+ }
+ /** Espelho da arte da mão (ver art17.ts): na frente e nas costas, com o braço caído, o polegar fica para o lado do corpo. */
+@@ -68,6 +71,18 @@ export const handInner = (vb: VB, q: Side) => (vb === 'back' ? (q === 'R' ? -1 :
+ export function handTurn(v: Vals, q: Side, vb: VB): number { const a = handInner(vb, q) * ((v['torso.rotation'] ?? 0) + (v[`arm${q}.rotation`] ?? 0) + (v[`fore${q}.rotation`] ?? 0) + (v[`hand${q}.rotation`] ?? 0)); return ((((a + 180) % 360) + 360) % 360) - 180; }
+ /** O antebraço roda sobre si (supinação) quando o braço sobe ou se abre: a mão vira-se e o polegar fica por cima. Com `was`, há folga para não tremer. */
+ export function supinate(turn: number, was?: boolean): boolean { const lo = was === undefined ? 42 : was ? 32 : 52, hi = was === undefined ? -135 : was ? -125 : -145; return turn > lo || turn < hi; }
++type V3 = [number, number, number];
++/** Braço que leva a mão a um ponto do corpo, resolvido com as medidas do personagem: as palmas encontram-se em qualquer proporção.
++ *  Devolve as direções do braço, do antebraço e da mão no espaço: [para a frente, para a esquerda do personagem, para baixo]. */
++function reach(m: Meas, P: Pose, q: Side): { a: V3; e: V3; h: V3 } {
++  const sg = q === 'L' ? 1 : -1, up = m.T - m.shY, U = m.AU[q], D = m.AD[q], y = P[`y${q}`], cl = Math.cos(P.lean * RAD), sl = Math.sin(P.lean * RAD), cr = Math.cos(P.roll * RAD), sr = Math.sin(P.roll * RAD);
++  const world = ([f, o, u]: V3): V3 => { const f1 = f * cl + u * sl, u1 = u * cl - f * sl, s1 = o * sg; return [f1, s1 * cr + u1 * sr, s1 * sr - u1 * cr]; }; // o alvo inclina-se com o tronco
++  const skin = m.dep * 0.85 + m.belly * clamp(1 - Math.abs(y - 0.34) / 0.5, 0, 1), palm = 5.45 * (0.72 + (0.38 * m.ar[q][2]) / 3.9), R = (U + D) * 0.985;
++  const w = P[`x${q}`]; let d: V3 = [skin + P[`z${q}`] * (U + D), (w <= 1 ? (w - 1) * m.shS : (w - 1) * 0.45 * (U + D)) + palm, (y - 1) * up]; const flat = d[1] * d[1] + d[2] * d[2], far = Math.hypot(...d);
++  if (far > R) d = flat < R * R * 0.96 ? [Math.sqrt(R * R - flat), d[1], d[2]] : (d.map((v) => (v * R) / far) as V3); // braço curto: chega onde pode, sem descruzar as mãos
++  const L = Math.max(Math.hypot(...d), Math.abs(U - D) + 1), n = d.map((v) => v / L), c = clamp((U * U + L * L - D * D) / (2 * U * L), -1, 1), s = Math.sqrt(1 - c * c), pole = [-0.25, 0.2 + 0.8 * P.ko, -0.8], pn = pole[0] * n[0] + pole[1] * n[1] + pole[2] * n[2], o = pole.map((v, i) => v - pn * n[i]), ol = Math.hypot(...o) || 1;
++  const a = n.map((v, i) => v * c + (o[i] / ol) * s) as V3, e = d.map((v, i) => (v - a[i] * U) / D) as V3; return { a: world(a), e: world(e), h: world(q === 'R' ? [0.4, -0.03, 0.91] : [0.6, -0.03, 0.8]) };
++}
+ export function project(r: Recipe, m: Meas, view: View, P: Pose): Vals {
+   const V = VIEWS[view], c = Math.cos(V.psi * RAD), s = Math.sin(V.psi * RAD), fl = V.flip, sp = s * fl, X = (f: number, o: number) => (o * c + f * s) * fl, o: Vals = {}, leg = Math.min(m.U.R + m.D.R, m.U.L + m.D.L), sg = (q: Side) => (q === 'L' ? 1 : -1);
+   const seatHip = m.seatH + (era.old ? m.lr.R[0] * 0.8 : Math.max(9, m.lr.R[0], m.lr.L[0]) + 1.4 + r.lw * 0.9 + (r.parts.seat === 'pufe' ? 1.6 : 0)), H = lerp(m.hipH - P.hy * leg, seatHip - P.hy * leg * 0.4, P.si), hf = lerp(P.hf * leg, -Math.min(m.U.R, m.U.L) * 0.93, P.si), hx = X(hf, P.hs);
+@@ -87,20 +102,24 @@ export function project(r: Recipe, m: Meas, view: View, P: Pose): Vals {
+   const tx = X(Math.sin(P.lean * RAD), Math.sin(P.roll * RAD)), ty = Math.cos(P.lean * RAD) * Math.cos(P.roll * RAD), T = Math.atan2(tx, ty) / RAD, tk = Math.hypot(tx, ty) * (1 + P.br * 0.03 + P.sq * 0.1);
+   o['torso.rotation'] = T; o['torso.a.scaleY'] = tk; o['torso.a.scaleX'] = 1 + P.br * 0.014 - P.sq * 0.05;
+   const headAbs = P.hq * c + P.hp * sp + T * 0.35; o['head.rotation'] = headAbs - T; o['head.y'] = (-m.T - m.nl) * tk - P.sh * 0.5; o['head.x'] = V.base === 'side' ? 3 : V.base === 'q' ? 2.4 : 0;
++  // de costas, a cabeça que cai para a frente afasta-se de quem vê: baixa e passa para trás dos ombros; atirada para trás, tapa a nuca
++  if (!era.rc20 && V.base === 'back') { const al = clamp(P.hp + P.lean * 0.35, -40, 70), z = al * RAD; o['head.y'] += al > 0 ? m.hh * (0.46 * (1 - Math.cos(z)) + 0.13 * Math.sin(z)) : -al * 0.26; o['head.z'] = al > 9 ? -99 : 0; o['torso.neck.opacity'] = al > 9 ? 0 : 1; }
+   // braços. A mão erguida contorna a cabeça: com braços curtos ou cabeça grande, o antebraço abre só o necessário para não tapar o rosto
+   const ha = headAbs * RAD, tr = T * RAD, spin = (x: number, y: number) => [x * Math.cos(tr) - y * Math.sin(tr), x * Math.sin(tr) + y * Math.cos(tr)], ho = spin(o['head.x'], o['head.y']), cx = ho[0] + Math.sin(ha) * m.hh * 0.46, cy = ho[1] - Math.cos(ha) * m.hh * 0.46, pad = V.base === 'side' ? 13 : V.base === 'q' ? 8 : 5, rx = m.hw * (V.base === 'side' ? 0.94 : 1.02) + pad, ry = m.hh * 0.56 + pad;
+-  const clear = (q: Side, A: ReturnType<typeof aim>, E: ReturnType<typeof aim>) => {
+-    if (E.y > 0.25) return E; const f = clamp((0.25 - E.y) / 0.5, 0, 1) * (1 - clamp(P.ft, 0, 1)), sh = spin(X(0, sg(q) * m.shS), (-m.T + m.shY) * tk - P.sh), ex = sh[0] + A.x * m.AU[q], ey = sh[1] + A.y * m.AU[q], L = (m.AD[q] + 9) * E.k, base = Math.atan2(E.x, E.y), way = V.base === 'side' || (V.base === 'q' && ex > 4) ? 1 : Math.sign(ex - cx) || 1, turn = Math.cos(base) < 0 ? -way : way; // sentido em que a mão se afasta do rosto
++  const clear = (q: Side, A: ReturnType<typeof aim>, E: ReturnType<typeof aim>, free = 1) => {
++    if (E.y > 0.25) return E; const f = clamp((0.25 - E.y) / 0.5, 0, 1) * (1 - clamp(P.ft, 0, 1)) * free, sh = spin(X(0, sg(q) * m.shS), (-m.T + m.shY) * tk - P.sh), ex = sh[0] + A.x * m.AU[q], ey = sh[1] + A.y * m.AU[q], L = (m.AD[q] + 9) * E.k, base = Math.atan2(E.x, E.y), way = V.base === 'side' || (V.base === 'q' && ex > 4) ? 1 : Math.sign(ex - cx) || 1, turn = Math.cos(base) < 0 ? -way : way; // sentido em que a mão se afasta do rosto
+     const inside = (d: number) => { const x = ex + Math.sin(base + turn * d) * L - cx, y = ey + Math.cos(base + turn * d) * L - cy; return (x * x) / (rx * rx) + (y * y) / (ry * ry) < 1; }; if (!inside(0)) return E;
+     let lo = 0, hi = 0; while (hi < 1.7 && inside(hi)) { lo = hi; hi += 0.12; } for (let i = 0; i < 7; i++) { const c2 = (lo + hi) / 2; if (inside(c2)) lo = c2; else hi = c2; } const n = base + turn * hi * f; return { x: Math.sin(n) * E.k, y: Math.cos(n) * E.k, rot: E.rot - (turn * hi * f) / RAD, k: E.k };
+   };
+   for (const q of SIDES) {
+     const floor = (p: number, b: number, min: number | undefined) => (min === undefined || b >= min ? b : b + (min - b) * clamp((Math.cos(p * RAD) * Math.cos(b * RAD) - 0.62) / 0.3, 0, 1) * clamp((b + 8) / 14, 0, 1)); // só o braço pendurado se afasta: os gestos à frente do corpo ficam como são
+     const ab = floor(P[`a${q}p`], P[`a${q}b`], m.ab?.[q]), eb = m.eb && m.ab![q] > 13 ? floor(P[`e${q}p`], P[`e${q}b`], m.eb[q]) : P[`e${q}b`];
+-    const dir = (p: number, b: number) => { const f = Math.sin(p * RAD) * Math.cos(b * RAD), u = sg(q) * Math.sin(b * RAD), y = Math.cos(p * RAD) * Math.cos(b * RAD); return { x: X(f, u), y, z: f * c - u * s }; };
+-    const a = dir(P[`a${q}p`], ab), e = dir(P[`e${q}p`], eb), A = aim(a.x, a.y, 1), E = clear(q, A, aim(e.x, e.y, 1)), hz = clamp(1 + (a.z + e.z) * 0.06, 0.86, 1.14);
++    const hold = era.rc20 ? 0 : clamp(P[`k${q}`], 0, 1), to = hold > 0 ? reach(m, P, q) : null;
++    const dir = (p: number, b: number, t?: V3) => { let f = Math.sin(p * RAD) * Math.cos(b * RAD), u = sg(q) * Math.sin(b * RAD), y = Math.cos(p * RAD) * Math.cos(b * RAD); if (t) { const w = Math.acos(clamp(f * t[0] + u * t[1] + y * t[2], -1, 1)), k = Math.sin(w), i = k < 0.02 ? 1 - hold : Math.sin((1 - hold) * w) / k, j = k < 0.02 ? hold : Math.sin(hold * w) / k; f = f * i + t[0] * j; u = u * i + t[1] * j; y = y * i + t[2] * j; } return { x: X(f, u), y, z: f * c - u * s }; };
++    const a = dir(P[`a${q}p`], ab, to?.a), e = dir(P[`e${q}p`], eb, to?.e), least = lerp(MINF, 0.12, hold) /* com alvo, o encurtamento é o verdadeiro: senão a mão falhava o ponto de encontro */, A = aim(a.x, a.y, 1, least), E = clear(q, A, aim(e.x, e.y, 1, least), 1 - hold), pm = hold * clamp(P.pm, 0, 1), H = pm && to ? aim(X(to.h[0], to.h[1]), to.h[2], 1) : null, hz = clamp(1 + (a.z + e.z) * 0.06, 0.86, 1.14);
+     o[`arm${q}.x`] = X(0, sg(q) * m.shS) + (V.base === 'side' ? (q === V.near ? -1.5 : 2) : 0); o[`arm${q}.y`] = (-m.T + m.shY) * tk - P.sh; o[`arm${q}.rotation`] = A.rot - T; o[`arm${q}.a.scaleY`] = A.k; o[`fore${q}.y`] = o[`arm${q}.elbow.y`] = m.AU[q] * A.k; o[`arm${q}.shoulder.rotation`] = T - A.rot; o[`fore${q}.rotation`] = E.rot - A.rot; o[`fore${q}.a.scaleY`] = E.k;
+-    o[`hand${q}.y`] = m.AD[q] * E.k; o[`hand${q}.rotation`] = P[`h${q}r`] * (V.base === 'back' ? -1 : 1) * (V.base === 'front' || V.base === 'back' ? -sg(q) : 1); o[`hand${q}.hand`] = P[`h${q}s`] + (!era.rc17 && (supinate(handTurn(o, q, V.base)) || (!era.rc18 && V.base === 'front' && P[`h${q}s`] === 3)) ? 7 : 0); o[`hand${q}.scaleX`] = hz; o[`hand${q}.scaleY`] = hz * (era.rc17 ? 1 : 0.74 + 0.26 * Math.min(1, E.k)); // o antebraço que aponta para quem vê encurta também a mão
++    o[`hand${q}.y`] = m.AD[q] * E.k; o[`hand${q}.rotation`] = P[`h${q}r`] * (V.base === 'back' ? -1 : 1) * (V.base === 'front' || V.base === 'back' ? -sg(q) : 1); o[`hand${q}.hand`] = P[`h${q}s`] + (!era.rc17 && (supinate(handTurn(o, q, V.base)) || (!era.rc18 && V.base === 'front' && P[`h${q}s`] === 3)) ? 7 : 0); if (H) o[`hand${q}.rotation`] += pm * ((((H.rot - E.rot) % 360) + 540) % 360 - 180); // palmas uma contra a outra: a mão tem direção própria
++    o[`hand${q}.scaleX`] = hz * (H ? lerp(1, 0.56 + 0.44 * Math.abs(s), pm) : 1); o[`hand${q}.scaleY`] = hz * (era.rc17 ? 1 : 0.74 + 0.26 * Math.min(1, H ? lerp(E.k, H.k, pm) : E.k)); // o antebraço que aponta para quem vê encurta também a mão
+   }
+   // rosto
+   if (V.base !== 'back') {
+@@ -242,25 +261,25 @@ export const ACTIONS: ActDef[] = [
+     aLp: [[0, -4], [22, -26], [44, -26], [60, -4], [72, -4]], aLb: [[0, 13], [8, 24], [22, 38], [44, 38], [60, 14], [72, 13]], eLp: [[0, 12], [22, 10], [44, 10], [72, 12]], eLb: [[0, 8], [22, 26], [44, 26], [72, 8]],
+     hRs: [[0, 0], [10, 1], [56, 0]], hLs: [[0, 0], [10, 1], [56, 0]], fRf: [[0, 0], [72, 0]], fLf: [[0, 0], [72, 0]], mo: [[0, 0], [6, 9], [20, 0], [52, 9], [66, 0]], em: [[0, 2], [20, 1], [46, 2], [68, 0]], by: [[0, 0], [8, 3], [24, 0], [52, 4], [72, 0]] } },
+ ];
+-const byAction = new Map<string, ActDef>();
++const byAction = new Map<string, ActDef>(), gen = () => (era.rc17 ? 'p' : '') + (era.rc20 ? 'r' : ''), inUse = (a: ActDef) => (era.rc20 ? a : tune(a));
+ /** Ações que se podem juntar por cima de outra, só com os braços e o rosto: «walk+wave» anda e acena. */
+ export const OVER: ActionId[] = ['wave', 'talk', 'happy', 'sad', 'angry', 'clap', 'think', 'point', 'laugh'];
+ export const splitAction = (id: string): [ActionId, ActionId | null] => { const [a, b] = id.split('+'); return [a as ActionId, (b as ActionId) || null]; };
+ export function actionDef(id: ActionId): ActDef {
+-  let d = byAction.get(id); if (d) return d; const [a, b] = splitAction(id), A = ACTIONS.find((x) => x.id === a) ?? ACTIONS[0], B = b ? ACTIONS.find((x) => x.id === b) : undefined; d = A;
++  const key = id + '|' + (era.rc20 ? 'r' : ''); let d = byAction.get(key); if (d) return d; const [a, b] = splitAction(id), A = inUse(ACTIONS.find((x) => x.id === a) ?? ACTIONS[0]), B0 = b ? ACTIONS.find((x) => x.id === b) : undefined, B = B0 && (B0.id === A.id ? A : inUse(B0)); d = A;
+   if (B && B !== A && !A.whole && !A.mid) { // o ciclo passa a ser um número inteiro de passos, para as pernas não saltarem quando os braços recomeçam
+     const m = Math.max(1, Math.round(B.dur / A.dur)), n = Math.max(1, Math.round((A.dur * m) / B.dur)), dur = A.dur * m, kf = [...new Set([...Array.from({ length: m }, (_, i) => A.kf.map((f) => f + i * A.dur)).flat(), ...Array.from({ length: n }, (_, i) => B.kf.map((f) => Math.round(((f + i * B.dur) / (n * B.dur)) * dur))).flat()])].sort((x, y) => x - y), adv = A.advance;
+     d = { ...A, id: id as ActionId, n: `${A.n} + ${B.n}`, dur, kf, ch: {}, vch: undefined, fixed: undefined, pose: undefined, mix: { a: A, b: B, m, n }, ...(adv ? { advance: (k: number) => adv(k) * m } : {}) };
+   }
+-  byAction.set(id, d); return d;
++  byAction.set(key, d); return d;
+ }
+ 
+-type VB = 'front' | 'q' | 'side' | 'back';
++export type VB = 'front' | 'q' | 'side' | 'back';
+ const curves = new Map<string, Partial<Record<Chan, (t: number) => number>>>();
+ export function poseAt(a: ActDef, t: number, k: number, vb: VB = 'front'): Pose {
+-  if (a.mix) { const { a: A, b: B, n } = a.mix, P = { ...poseAt(A, t >= a.dur ? A.dur : t % A.dur, k, vb) }, u = (t / a.dur) * n, Q = poseAt(B, t >= a.dur ? B.dur : (u % 1) * B.dur, k, vb), one = B.id === 'wave'; for (const c in P) if ((one ? /^([ae]R|hR|ft)/ : /^([ae][RL]|h[RL]|ft)/).test(c) || /^(em|mo|by|bt|ld|lt|eo|te|fx)$/.test(c)) P[c as Chan] = Q[c as Chan]; return P; }
+-  const ck = a.id + vb + (era.rc17 ? 'p' : ''), fix = era.rc17 ? undefined : a.v18; let cv = curves.get(ck); if (!cv) { cv = {}; for (const [c, q] of Object.entries({ ...a.ch, ...fix?.ch, ...a.vch?.[vb], ...fix?.vch?.[vb] }) as [Chan, KF[]][]) cv[c] = HOLD.has(c) ? (x) => { let v = q[0][1]; for (const [f, w] of q) if (f <= x + 1e-6) v = w; return v; } : curve(q, Math.abs(q[0][1] - q[q.length - 1][1]) < 1e-6); curves.set(ck, cv); }
+-  const P: Pose = { ...REST }; for (const c in cv) { const ch = c as Chan, v = cv[ch]!(t); P[ch] = HOLD.has(ch) || a.fixed?.includes(ch) || ch === 'si' || ch === 'se' || ch === 'te' || ch === 'eo' ? v : REST[ch] + (v - REST[ch]) * (['hy', 'air', 'hf'].includes(ch) ? clamp(k, 0.3, 1.45) : /^[ae]/.test(ch) ? clamp(0.35 + 0.65 * k, 0.4, 1.3) : k); }
++  if (a.mix) { const { a: A, b: B, n } = a.mix, P = { ...poseAt(A, t >= a.dur ? A.dur : t % A.dur, k, vb) }, u = (t / a.dur) * n, Q = poseAt(B, t >= a.dur ? B.dur : (u % 1) * B.dur, k, vb), one = B.id === 'wave'; for (const c in P) if ((one ? /^([aehkxyz]R|ft)/ : /^([aehkxyz][RL]|ft|ko|pm)/).test(c) || /^(em|mo|by|bt|ld|lt|eo|te|fx)$/.test(c)) P[c as Chan] = Q[c as Chan]; return P; }
++  const ck = a.id + vb + gen(), fix = era.rc17 ? undefined : a.v18; let cv = curves.get(ck); if (!cv) { cv = {}; for (const [c, q] of Object.entries({ ...a.ch, ...fix?.ch, ...a.vch?.[vb], ...fix?.vch?.[vb] }) as [Chan, KF[]][]) cv[c] = HOLD.has(c) ? (x) => { let v = q[0][1]; for (const [f, w] of q) if (f <= x + 1e-6) v = w; return v; } : curve(q, Math.abs(q[0][1] - q[q.length - 1][1]) < 1e-6); curves.set(ck, cv); }
++  const P: Pose = { ...REST }; for (const c in cv) { const ch = c as Chan, v = cv[ch]!(t); P[ch] = HOLD.has(ch) || a.fixed?.includes(ch) || ch === 'si' || ch === 'se' || ch === 'te' || ch === 'eo' || /^(k[RL]|ko|pm|[yz][RL])$/.test(ch) ? v : /^x[RL]$/.test(ch) ? v * clamp(0.35 + 0.65 * k, 0.4, 1.3) : REST[ch] + (v - REST[ch]) * (['hy', 'air', 'hf'].includes(ch) ? clamp(k, 0.3, 1.45) : /^[ae]/.test(ch) ? clamp(0.35 + 0.65 * k, 0.4, 1.3) : k); }
+   if (a.pose) Object.assign(P, a.pose(t, k));
+   if (P.ld) P.ld = clamp(P.ld, 0, 0.72); return P;
+ }
+@@ -269,7 +288,7 @@ export function poseAt(a: ActDef, t: number, k: number, vb: VB = 'front'): Pose
+ export type PartTracks = Record<string, Track>; // «parte.propriedade» → trilha
+ export interface Baked { tracks: PartTracks; dur: number; /** duração de um ciclo */ span: number }
+ const prop0 = (k: string) => k.slice(k.lastIndexOf('.') + 1);
+-const DISCRETE = /\.(hand|eye|viseme)$|(lid[RL]|tear[RL]|fx)\.opacity$/;
++const DISCRETE = /\.(hand|eye|viseme)$|(lid[RL]|tear[RL]|fx)\.opacity$|^head\.z$|neck\.opacity$/;
+ const REF: Record<string, number> = {}; for (const p of ['scaleX', 'scaleY', 'opacity']) REF[p] = 1;
+ const memo = new WeakMap<Recipe['parts'], Map<string, Baked>>();
+ /** Quadros de um ciclo. Nas ações inteiras (saltar), uma duração escolhida muda o ritmo em vez de cortar o movimento. */
+@@ -281,7 +300,7 @@ export function cycleDur(c: Clip, fps: number): number {
+ export const clipLen = (c: Clip, fps: number): number => (c.secs ? Math.max(6, Math.round(c.secs * fps)) : c.times ? cycleDur(c, fps) * Math.max(1, c.times) : Infinity);
+ /** Uma ação numa vista, do quadro 0 ao fim do ciclo. */
+ export function bake(r: Recipe, view: View, c: Clip, fps: number): Baked {
+-  const m = measure(r, view), dur = cycleDur(c, fps), key = [view, c.action, dur, c.power, fps, JSON.stringify(m), r.parts.hair, r.parts.eyes, r.parts.top, r.parts.seat, (era.old ? 'o' : '') + (era.rc17 ? 'p' : '') + (era.rc18 ? 'q' : '')].join('|'), at = memo.get(r.parts) ?? new Map<string, Baked>(); memo.set(r.parts, at);
++  const m = measure(r, view), dur = cycleDur(c, fps), key = [view, c.action, dur, c.power, fps, JSON.stringify(m), r.parts.hair, r.parts.eyes, r.parts.top, r.parts.seat, (era.old ? 'o' : '') + (era.rc18 ? 'q' : '') + gen()].join('|'), at = memo.get(r.parts) ?? new Map<string, Baked>(); memo.set(r.parts, at);
+   let b = at.get(key);
+   if (!b) {
+     const a = actionDef(c.action), F = [...new Set((era.old || a.id !== 'jump' ? a.kf : [...a.kf, 9, 11, 13, 15, 32, 34, 36, 40, 45]).map((f) => Math.round((f / a.dur) * dur)))].sort((x, y) => x - y), T = (f: number) => (f / dur) * a.dur, rest = project(r, m, view, REST);
+@@ -339,7 +358,7 @@ function midOf(s: Seg): { i: number; b: number; n: number; o: number } {
+ const poseOf = (s: Seg, f: number, vb: VB): Pose => poseAt(s.a, timeIn(s, f - s.at), s.c.power, vb);
+ /** Quadros que a passagem precisa para nenhum membro disparar, conforme a distância entre as duas poses. */
+ function need(A: Pose, B: Pose, fps: number): number {
+-  let q = 0; for (const c in A) { const h = c as Chan, d = Math.abs(A[h] - B[h]); if (HOLD.has(h)) continue; if (/^[ae][RL]/.test(c)) q = Math.max(q, d / 9.5); else if (h === 'si') q = Math.max(q, d * 20); else if (h === 'lean' || h === 'hp') q = Math.max(q, d / 3.4); else if (/^f[RL][fu]$/.test(c) || h === 'hf' || h === 'air' || h === 'hy') q = Math.max(q, 6 + d * 17); else if (/^h[qw]$|roll/.test(c)) q = Math.max(q, d / 2); }
++  let q = 0; for (const c in A) { const h = c as Chan, d = Math.abs(A[h] - B[h]); if (HOLD.has(h)) continue; if (/^[ae][RL]/.test(c)) q = Math.max(q, d / 9.5); else if (/^k[RL]$/.test(c)) q = Math.max(q, d * 13); else if (h === 'si') q = Math.max(q, d * 20); else if (h === 'lean' || h === 'hp') q = Math.max(q, d / 3.4); else if (/^f[RL][fu]$/.test(c) || h === 'hf' || h === 'air' || h === 'hy') q = Math.max(q, 6 + d * 17); else if (/^h[qw]$|roll/.test(c)) q = Math.max(q, d / 2); }
+   return Math.round((clamp(q, 6, 24) * fps) / 24);
+ }
+ export function plan(r: Recipe, fps: number): Plan {
+@@ -361,7 +380,7 @@ export function plan(r: Recipe, fps: number): Plan {
+ /** Mistura duas poses como um corpo faria: a cabeça vai à frente, os braços seguem, e os pés dão passos em vez de deslizar. */
+ export function mixPose(A: Pose, B: Pose, t: number): Pose {
+   if (t <= 0) return A; if (t >= 1) return B; const P: Pose = { ...B }, body = sm(t), head = sm(clamp(t * 1.2, 0, 1)), arm = sm(clamp((t - 0.05) / 0.95, 0, 1));
+-  for (const c in P) { const h = c as Chan; if (/^f[RL]/.test(c)) continue; P[h] = HOLD.has(h) ? (t < 0.5 ? A[h] : B[h]) : lerp(A[h], B[h], /^(hp|hq|hw|by|bt|ld|lt|lx|ly)$/.test(c) ? head : /^[aeh][RL]/.test(c) ? arm : body); }
++  for (const c in P) { const h = c as Chan; if (/^f[RL]/.test(c)) continue; P[h] = HOLD.has(h) ? (t < 0.5 ? A[h] : B[h]) : lerp(A[h], B[h], /^(hp|hq|hw|by|bt|ld|lt|lx|ly)$/.test(c) ? head : /^([aehkxyz][RL]|ko|pm)/.test(c) ? arm : body); }
+   const at = (X: Pose, q: Side) => ({ f: X[`f${q}f`], u: X[`f${q}u`], o: X[`f${q}o`], p: X[`f${q}p`] }), dist = (q: Side) => Math.hypot(B[`f${q}f`] - A[`f${q}f`], (B[`f${q}o`] - A[`f${q}o`]) / 100), seated = Math.max(A.si, B.si), order = [...SIDES].sort((x, y) => A[`f${y}u`] - A[`f${x}u`] || A[`f${x}f`] - A[`f${y}f`]), both = dist('R') > 0.03 && dist('L') > 0.03; let step = 0;
+   order.forEach((q, i) => {
+     const a = at(A, q), b = at(B, q), d = dist(q), tt = both ? clamp((t - (i ? 0.3 : 0)) / 0.7, 0, 1) : t, e = sm(tt), hop = Math.sin(Math.PI * tt), ground = a.u < 0.03 && b.u < 0.03, lift = d > 0.03 && ground ? Math.min(0.12, 0.035 + d * 0.3) * (1 - seated * 0.8) : 0; step = Math.max(step, lift * hop);
+@@ -385,7 +404,7 @@ function thin(k: Key[], tol: number, keep: Set<number>): Key[] {
+ export function compose(r: Recipe, fps: number, facing = 0, views: View[] = viewsOf(r)): Record<string, Record<string, Track>> {
+   const out: Record<string, Record<string, Track>> = {}, put = (part: string, prop: string, t: Track) => { (out[part] ??= {})[prop] = t; }, pl = plan(r, fps), S = pl.segs, N = S.length; if (!N) return out; let shared: View | null = null;
+   for (const v of views) {
+-    const bk = S.map((s) => bake(r, v, s.c, fps)), clean = S.map((s) => (s.c.keys ? bake(r, v, { ...s.c, keys: undefined }, fps) : null)), m = measure(r, v), rest = project(r, m, v, REST), vb = VIEWS[v].base, mk = JSON.stringify(m) + r.parts.eyes + r.parts.top + r.parts.seat + (era.old ? 'o' : '') + (era.rc17 ? 'p' : ''), keys = new Set(bk.flatMap((b) => Object.keys(b.tracks)));
++    const bk = S.map((s) => bake(r, v, s.c, fps)), clean = S.map((s) => (s.c.keys ? bake(r, v, { ...s.c, keys: undefined }, fps) : null)), m = measure(r, v), rest = project(r, m, v, REST), vb = VIEWS[v].base, mk = JSON.stringify(m) + r.parts.eyes + r.parts.top + r.parts.seat + (era.old ? 'o' : '') + gen(), keys = new Set(bk.flatMap((b) => Object.keys(b.tracks)));
+     const raw = (b: Baked, i: number, k: string, f: number): number => { const t = b.tracks[k]; return t ? evalTrack({ k: t.k }, (timeIn(S[i], f - S[i].at) / S[i].a.dur) * b.dur) ?? 0 : rest[k] ?? REF[k.slice(k.lastIndexOf('.') + 1)] ?? 0; }, val = (i: number, k: string, f: number) => raw(bk[i], i, k, f), own = (i: number, k: string, f: number) => (clean[i] && S[i].c.keys![`${v}/${k}`] ? val(i, k, f) - raw(clean[i]!, i, k, f) : 0);
+     // passagens: pose misturada, projetada com as medidas do personagem, mais o que foi retocado à mão em cada ação
+     const passage = (ia: number, ib: number, a: number, w: number, shift: number) => { const F: number[] = []; for (let f = a; f < a + w; f += w > 6 ? 2 : 1) F.push(f); F.push(a + w); const A = S[ia], B = S[ib], sig = (s: Seg, l: number) => [s.a.id, s.dur, s.len, s.exit, s.c.power, l].join(','), id = [v, mk, sig(A, a - A.at), sig(B, a - shift - B.at), w].join('|'); let rows = passes.get(id); if (!rows) { rows = F.map((f) => project(r, m, v, mixPose(poseOf(A, f, vb), poseOf(B, f - shift, vb), (f - a) / w))); if (passes.size > 240) passes.clear(); passes.set(id, rows); } return { ia, ib, a, w, shift, F, rows }; };
+diff --git a/src/lab/motion20.ts b/src/lab/motion20.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddf14315c03777410f7051a629d54e9e216c7387
+--- /dev/null
++++ b/src/lab/motion20.ts
+@@ -0,0 +1,98 @@
++// Creator Lab — geração 20: palmas que se encontram, gestos de fala com intenção, corpo coerente visto de costas e um rosto
++// para cada ação. As durações são as de sempre: trocar de geração não mexe nos tempos de nenhuma sequência.
++import type { ActDef, Chan, KF, VB } from './motion';
++import type { ActionId } from './model';
++import { DOUBT, SMILE } from './art20';
++
++type Chs = Partial<Record<Chan, KF[]>>;
++/** `whole`: as curvas novas substituem todas as anteriores; sem ela, só trocam os canais indicados. */
++export interface Fix20 { whole?: true; kf?: number[]; ch: Chs; vch?: Partial<Record<VB, Chs>> }
++const every = (n: number, step: number) => Array.from({ length: Math.floor(n / step) + 1 }, (_, i) => i * step);
++const still = (v: number, end: number): KF[] => [[0, v], [end, v]];
++const blink = (...f: number[]): KF[] => [[0, 0], ...f.flatMap((x): KF[] => [[x, 1], [x + 3, 0]])];
++/** Braços pendurados por baixo do alvo: é o alvo que leva a mão, sempre pelo caminho mais curto a partir do repouso. */
++const hang = (end: number): Chs => ({ aRp: still(-3, end), aRb: still(13, end), eRp: still(13, end), eRb: still(8, end), aLp: still(-3, end), aLb: still(13, end), eLp: still(13, end), eLb: still(8, end) });
++const squint = (...f: number[]): KF[] => [[0, 1], ...f.flatMap((x): KF[] => [[x - 2, 1], [x - 1, 0.42], [x + 3, 0.5], [x + 5, 1]])];
++
++// ───────────── aplauso ─────────────
++// Quatro palmas e uma respiração. As mãos fecham depressa, ficam um instante encostadas e abrem devagar, cada vez com outra
++// amplitude. [quadro, abertura 0…1, palma a que pertence]
++const HITS = [6, 17, 28, 39], WIDE = [0.82, 0.68, 0.8, 1];
++const CLAP: [number, number, number][] = [[0, 0.97, 3], ...HITS.flatMap((c, i): [number, number, number][] => [[c - 2, 0.62, (i + 3) % 4], [c - 1, 0.24, (i + 3) % 4], [c, 0, i], [c + 1, 0.03, i], [c + 3, 0.46, i], [c + (i === 3 ? 7 : 6), 1, i]]), [48, 0.97, 3]];
++/** Curva que acompanha as palmas: `f` recebe a abertura (já com a amplitude da palma) e o quanto as mãos estão fechadas. */
++const beat = (f: (open: number, shut: number) => number): KF[] => CLAP.map(([t, u, i]) => [t, f(u * WIDE[i], 1 - u)]);
++/** Metade do tempo em cada lado, com a mesma curva atrasada: ombros e cabeça chegam depois das mãos. */
++const late = (k: KF[], by: number, end: number): KF[] => { const o = k.slice(0, -1).map(([t, v]): KF => [(t + by) % end, v]).sort((a, b) => a[0] - b[0]), v0 = o[0][0] ? o[o.length - 1][1] + ((o[0][1] - o[o.length - 1][1]) * (end - o[o.length - 1][0])) / (end - o[o.length - 1][0] + o[0][0]) : o[0][1]; return [...(o[0][0] ? [[0, v0] as KF] : []), ...o, [end, v0]]; };
++
++export const V20: Partial<Record<ActionId, Fix20>> = {
++  clap: { whole: true, kf: CLAP.map((q) => q[0]), ch: {
++    // braços: cotovelos soltos, mãos diante do peito; a direita vem um pouco de cima e a esquerda de baixo
++    kR: [[0, 1]], kL: [[0, 1]], pm: [[0, 1]], ko: beat((o) => 0.42 + o * 0.3),
++    xR: beat((o) => o * 0.86), xL: beat((o) => o * 0.76), yR: beat((o) => 0.72 + o * 0.07), yL: beat((o) => 0.7 - o * 0.06), zR: beat((o) => 0.37 - o * 0.07), zL: beat((o) => 0.38 - o * 0.04),
++    ...hang(48), hRr: late(beat((o) => o * 9 - 3), 1, 48), hLr: late(beat((o) => o * 8 - 3), 2, 48), hRs: [[0, 0]], hLs: [[0, 0]],
++    // corpo: o peso acompanha cada palma e a cabeça acena logo a seguir
++    hy: late(beat((_, s) => 0.012 + s * 0.013), 1, 48), sh: beat((o, s) => o * 1.7 - s * 0.7), lean: late(beat((_, s) => 2.4 + s * 1.3), 1, 48), hp: late(beat((_, s) => s * 3.6 - 1.4), 1, 48),
++    hq: [[0, -3], [24, 3.5], [48, -3]], roll: [[0, -1.1], [24, 1.2], [48, -1.1]], hs: [[0, -1.3], [24, 1.4], [48, -1.3]], hw: [[0, -2], [24, 3], [48, -2]],
++    em: [[0, 0], [27, 2], [45, 0]], mo: [[0, SMILE], [26, 9], [43, SMILE]], by: [[0, 2], [28, 3.6], [48, 2]] },
++    // de lado, as mãos afastam-se na altura: é o que se vê de um aplauso em perfil
++    vch: { side: { yR: beat((o) => 0.73 + o * 0.25), yL: beat((o) => 0.7 - o * 0.2), zR: beat((o) => 0.38 - o * 0.09), zL: beat((o) => 0.38 + o * 0.02) }, q: { yR: beat((o) => 0.72 + o * 0.12), yL: beat((o) => 0.7 - o * 0.1), zR: beat((o) => 0.42 - o * 0.06), zL: beat((o) => 0.43 - o * 0.02) } } },
++
++  // ───────────── fala ─────────────
++  // Uma mão explica, a outra comenta mais abaixo, e no fim as duas abrem-se para concluir. Entre gestos há descanso.
++  talk: { whole: true, kf: every(120, 4), ch: {
++    mo: ([6, 1, 1, 3, 2, 7, 4, 4, 8, 2, 6, 5, 4, 0, 0, 6, 1, 3, 8, 1, 1, 7, 2, 3, 5, 4, 6, 2, SMILE, 0, 0, 3, 2, 8, 1, 6, 4, 5, 2, 0] as number[]).map((v, i): KF => [i * 3, v]),
++    hp: [[0, 0], [8, 4], [16, -1], [24, 2.6], [32, -1.4], [42, 1], [52, 4], [62, -1], [72, 1], [82, -3], [92, 2.4], [104, 0.6], [120, 0]], hq: [[0, 0], [18, 4], [40, 1.6], [54, -4], [74, -2], [88, 3], [106, 1], [120, 0]], hw: [[0, 0], [20, 4], [46, -3], [66, 2], [90, -3], [120, 0]],
++    lean: [[0, 1.5], [15, 3.4], [36, 1.6], [52, 3.2], [72, 1], [90, 3], [120, 1.5]], roll: [[0, 0], [18, 1.4], [54, -1.7], [88, 0.8], [120, 0]], hs: [[0, 0], [20, 1.3], [56, -1.6], [90, 0.8], [120, 0]], hy: [[0, 0.01], [15, 0.017], [36, 0.006], [52, 0.018], [74, 0.006], [92, 0.016], [120, 0.01]], br: [[0, 0], [38, 0.7], [50, 0], [76, 0.8], [90, 0], [120, 0]], sh: [[0, 0], [15, 1], [38, 0], [82, 1.7], [98, 0.3], [120, 0]],
++    // mão direita: sobe por fora, marca duas palavras com pequenos toques e desce; volta a meio para concluir
++    kR: [[0, 0], [2, 0], [19, 1], [40, 1], [58, 0], [69, 0], [87, 1], [98, 1], [117, 0], [120, 0]], xR: [[0, 2.9], [10, 2.8], [19, 1.92], [24, 1.86], [30, 2.1], [36, 1.96], [42, 2.15], [50, 2.7], [60, 2.9], [78, 2.8], [88, 1.9], [95, 2.2], [99, 2.2], [108, 2.7], [120, 2.9]], yR: [[0, 0.5], [18, 0.86], [23, 0.7], [29, 0.84], [35, 0.71], [41, 0.66], [56, 0.5], [70, 0.46], [86, 0.72], [94, 0.62], [99, 0.6], [120, 0.5]], zR: [[0, 0], [10, 0.06], [19, 0.36], [30, 0.3], [41, 0.26], [52, 0.06], [78, 0.06], [87, 0.34], [95, 0.26], [100, 0.24], [110, 0.05], [120, 0]],
++    // mão esquerda: entra mais tarde e mais baixa, e chega ao gesto final um instante depois da direita
++    kL: [[0, 0], [33, 0], [51, 1], [62, 1], [76, 0.42], [91, 1], [101, 1], [119, 0], [120, 0]], xL: [[0, 2.9], [42, 2.8], [51, 1.9], [56, 1.86], [63, 2.1], [72, 2.6], [82, 2.6], [92, 1.95], [98, 2.2], [103, 2.18], [112, 2.7], [120, 2.9]], yL: [[0, 0.46], [50, 0.7], [56, 0.57], [62, 0.67], [76, 0.48], [90, 0.65], [98, 0.56], [103, 0.54], [120, 0.46]], zL: [[0, 0], [42, 0.06], [51, 0.34], [63, 0.26], [73, 0.08], [82, 0.08], [91, 0.33], [98, 0.26], [103, 0.24], [113, 0.05], [120, 0]],
++    ko: [[0, 0.24], [30, 0.36], [60, 0.24], [94, 0.4], [120, 0.24]],
++    ...hang(120),
++    // pulsos: atrasam-se em relação ao braço, como uma mão com peso
++    hRr: [[0, 0], [11, 11], [21, -8], [26, 7], [32, -6], [38, 5], [49, 8], [62, 0], [80, 8], [90, -8], [97, 5], [109, 5], [120, 0]], hLr: [[0, 0], [43, 9], [53, -7], [59, 6], [66, -4], [79, 3], [86, 5], [95, -8], [101, 5], [112, 5], [120, 0]],
++    hRs: [[0, 0], [88, 1], [105, 0]], hLs: [[0, 0], [92, 1], [108, 0]],
++    em: blink(26, 64, 100), eo: squint(26, 64, 100), by: [[0, 0], [10, 2.6], [20, 0.6], [33, 2.4], [46, 0], [82, 4], [96, 1], [120, 0]], bt: [[0, 0], [50, 6], [62, 0], [120, 0]], lx: [[0, 0], [16, 0.4], [42, 0], [62, -0.4], [86, 0], [120, 0]], ly: still(0, 120) },
++    // de perfil, os gestos precisam de vir mais à frente do que para os lados
++    vch: { side: { xR: still(1.3, 120), xL: still(1.3, 120), zR: [[0, 0.2], [19, 0.5], [24, 0.54], [30, 0.48], [41, 0.42], [70, 0.24], [87, 0.48], [95, 0.54], [99, 0.5], [120, 0.2]], zL: [[0, 0.2], [51, 0.44], [56, 0.48], [63, 0.4], [76, 0.26], [91, 0.42], [98, 0.48], [103, 0.44], [120, 0.2]] }, q: { xR: [[0, 1.9], [19, 1.5], [30, 1.75], [42, 1.8], [60, 1.9], [87, 1.4], [95, 1.85], [120, 1.9]], xL: [[0, 1.9], [51, 1.5], [63, 1.75], [76, 1.8], [91, 1.45], [98, 1.85], [120, 1.9]], zR: [[0, 0.2], [19, 0.46], [30, 0.4], [41, 0.35], [70, 0.24], [87, 0.44], [95, 0.38], [120, 0.2]], zL: [[0, 0.2], [51, 0.42], [63, 0.36], [76, 0.25], [91, 0.42], [98, 0.4], [120, 0.2]] } } },
++
++  // ───────────── riso ─────────────
++  // Gargalhadas que vão perdendo força, uma inspiração, e a última dobra o corpo. As mãos seguram a barriga.
++  laugh: { whole: true, kf: every(48, 3), ch: {
++    kR: [[0, 1]], kL: [[0, 1]], xR: still(0.34, 48), xL: still(0.3, 48), yR: [[0, 0.44], [3, 0.41], [6, 0.44], [9, 0.41], [12, 0.43], [15, 0.41], [18, 0.43], [30, 0.46], [36, 0.39], [42, 0.4], [48, 0.44]], yL: [[0, 0.33], [3, 0.3], [6, 0.33], [9, 0.3], [12, 0.32], [15, 0.3], [18, 0.32], [30, 0.35], [36, 0.28], [42, 0.29], [48, 0.33]], zR: still(0.03, 48), zL: still(0.05, 48), ko: [[0, 1], [3, 0.8], [6, 1], [9, 0.8], [12, 0.98], [15, 0.82], [18, 0.96], [21, 0.86], [30, 1], [36, 0.78], [39, 0.95], [42, 0.8], [48, 1]],
++    ...hang(48), hRr: still(0, 48), hLr: still(0, 48), hRs: [[0, 0]], hLs: [[0, 0]],
++    lean: [[0, -5], [9, -3.6], [21, -6], [30, -10], [36, 4], [42, 6], [48, -5]], hp: [[0, -9], [3, -4], [6, -10], [9, -5], [12, -11], [15, -6], [18, -12], [21, -8], [30, -16], [36, 5], [39, 1], [42, 7], [45, -3], [48, -9]], hq: [[0, -3], [24, 4], [36, 5], [48, -3]], roll: [[0, -1], [24, 2], [36, 2.4], [48, -1]],
++    sh: [[0, 3.6], [3, 0], [6, 3.4], [9, 0], [12, 3], [15, 0.2], [18, 2.4], [21, 0.5], [30, 5], [36, -1], [39, 3.6], [42, 0], [45, 3.9], [48, 3.6]], hy: [[0, 0.02], [3, 0.048], [6, 0.02], [9, 0.046], [12, 0.02], [15, 0.042], [18, 0.022], [21, 0.036], [30, 0.008], [36, 0.072], [39, 0.04], [42, 0.064], [45, 0.026], [48, 0.02]], sq: [[0, 0.03], [3, -0.05], [6, 0.03], [9, -0.05], [12, 0.024], [15, -0.04], [18, 0.02], [21, -0.03], [30, 0.06], [36, -0.08], [39, 0], [42, -0.05], [45, 0.03], [48, 0.03]],
++    fRo: still(4, 48), fLo: still(4, 48), em: [[0, 2]], mo: [[0, 9], [9, 2], [14, 9], [23, 8], [34, 9], [40, 2], [44, 9]], by: [[0, 3], [30, 6], [48, 3]] },
++    // de costas não há rosto: os ombros, a nuca e os cotovelos é que riem
++    vch: { back: { sh: [[0, 6.4], [3, 0], [6, 6], [9, 0], [12, 5.4], [15, 0.4], [18, 4.4], [21, 0.8], [30, 7.4], [36, -1.6], [39, 6], [42, 0], [45, 6.6], [48, 6.4]], roll: [[0, -1.8], [12, 1.8], [24, -1.4], [36, 3], [48, -1.8]], hq: [[0, -5], [12, 3], [24, -3], [36, 6], [48, -5]] } } },
++
++  // ───────────── vénia ─────────────
++  bow: { ch: {
++    aRp: [[0, -4], [8, -8], [20, -3], [46, -3], [60, -6], [72, -4]], aRb: [[0, 13], [8, 20], [20, 13], [60, 14], [72, 13]], eRp: [[0, 12], [8, 6], [20, 13], [60, 14], [72, 12]], eRb: [[0, 8], [8, 18], [20, 8], [72, 8]],
++    kR: [[0, 0], [4, 0], [20, 1], [45, 1], [61, 0], [72, 0]], xR: [[0, 0.9], [20, 0.2], [45, 0.2], [61, 0.9], [72, 0.9]], yR: [[0, 0.5], [18, 0.76], [46, 0.76], [59, 0.5], [72, 0.5]], zR: [[0, 0.12], [18, 0.03], [46, 0.03], [59, 0.12], [72, 0.12]], ko: still(0.5, 72),
++    hRs: [[0, 0]], hLs: [[0, 0], [12, 1], [54, 0]], mo: [[0, 0], [5, SMILE], [20, 0], [52, SMILE], [67, 0]], em: [[0, 0], [15, 1], [49, 0]], by: [[0, 0], [8, 2.4], [24, 0.6], [52, 3], [72, 0]] } },
++
++  // ───────────── tristeza ─────────────
++  sad: { ch: { mo: [[0, 10], [28, 5], [38, 10], [67, 6], [82, 10]] }, vch: { back: {
++    // a cabeça cai para a frente e afasta-se de quem vê; os soluços leem-se nos ombros
++    sh: [[0, -4], [28, 3.4], [34, 3.4], [52, -5.4], [66, -4.6], [69, 2], [72, -5], [75, 2], [78, -5], [81, 0], [84, -4], [98, -3], [120, -4]], lean: [[0, 17], [30, 12], [50, 21], [66, 19], [69, 15], [72, 20], [75, 15], [78, 20], [84, 17], [120, 17]], roll: [[0, 0], [30, -1], [58, 1.4], [84, -0.6], [120, 0]] } } },
++
++  // ───────────── rostos ─────────────
++  run: { ch: { mo: [[0, 7], [8, 5]], bt: still(9, 16), by: still(-0.6, 16) } },
++  jump: { ch: { mo: [[0, 0], [5, 6], [12, 4], [18, SMILE], [29, 7], [34, 6], [40, 0]] } },
++  sit: { ch: { mo: [[0, 0], [20, 5], [28, 0], [46, SMILE], [84, 0]] } },
++  wave: { ch: { mo: [[0, 0], [7, SMILE], [15, 9], [36, SMILE], [62, 0]], em: [[0, 0], [20, 2], [38, 0]] } },
++  happy: { ch: { mo: [[0, SMILE], [7, 9], [18, SMILE], [31, 9], [42, SMILE]], em: [[0, 0], [8, 2], [18, 0], [32, 2], [42, 0]] } },
++  think: { ch: { mo: [[0, DOUBT], [50, 6], [72, DOUBT], [96, 5], [106, SMILE], [132, DOUBT]] } },
++  surprise: { ch: { mo: [[0, 0], [7, 4], [40, 5], [56, 0]] } },
++  point: { ch: { mo: [[0, 0], [8, 3], [14, 7], [18, 0], [52, 2], [57, 6], [62, 0]], bt: still(5, 96) } },
++  shrug: { ch: { mo: [[0, 0], [13, 6], [21, DOUBT], [70, 0]] } },
++  dance: { ch: { mo: [[0, SMILE], [18, 9], [30, SMILE]], em: [[0, 2], [21, 0], [39, 2]] } },
++};
++/** A mesma ação com as curvas desta geração. */
++export function tune(a: ActDef): ActDef {
++  const n = V20[a.id]; if (!n) return a; const views: VB[] = ['front', 'q', 'side', 'back'], vch: ActDef['vch'] = {};
++  for (const v of views) { const x = n.whole ? n.vch?.[v] : { ...a.vch?.[v], ...a.v18?.vch?.[v], ...n.vch?.[v] }; if (x && Object.keys(x).length) vch[v] = x; }
++  return { ...a, kf: n.kf ?? a.kf, ch: n.whole ? n.ch : { ...a.ch, ...a.v18?.ch, ...n.ch }, vch, v18: undefined };
++}
+diff --git a/src/lab/sync.ts b/src/lab/sync.ts
+index 91d7133cfd976c7e83016aa578eb166d87132826..0910fd6d90064fb748e8c32b717c2c0c477bf0dc 100644
+--- a/src/lab/sync.ts
++++ b/src/lab/sync.ts
+@@ -77,7 +77,7 @@ function handTrack(v: Track | null, b: Track | null, now: Track | undefined, r:
+ 
+ /** Trilhas finais: as da receita com os quadros-chave que a pessoa mexeu, levados para as medidas atuais. */
+ export function finalTracks(r: Recipe, fps: number, root: { p: any }, views?: View[]): Record<string, Record<string, Track>> {
+-  const T: Record<string, Record<string, Track>> = views ? tracksOf(r, fps, root, views) : Object.fromEntries(Object.entries(played(r, fps, root, era.old ? 0 : era.rc17 ? 17 : era.rc18 ? 18 : GEN, false)).map(([k, v]) => [k, { ...v }])), map = shiftMap(r.ed.at, r, fps);
++  const T: Record<string, Record<string, Track>> = views ? tracksOf(r, fps, root, views) : Object.fromEntries(Object.entries(played(r, fps, root, era.old ? 0 : era.rc17 ? 17 : era.rc18 ? 18 : era.rc20 ? 19 : GEN, false)).map(([k, v]) => [k, { ...v }])), map = shiftMap(r.ed.at, r, fps);
+   for (const [k, row] of Object.entries(r.ed.tracks)) for (const [q, { v, b }] of Object.entries(row)) {
+     if (views && k.includes('/') && !views.includes(k.split('/')[0] as View)) continue;
+     if (q === 'hand' && r.ed.at?.clips.length) { const h = handTrack(v, b, T[k]?.[q], r, map); if (h) (T[k] ??= {})[q] = h; else if (T[k]) delete T[k][q]; continue; }
+diff --git a/src/lab/ui/ActionFrom.tsx b/src/lab/ui/ActionFrom.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..1dde3ab514697041c7555ff3c3df2d39f39d5513
+--- /dev/null
++++ b/src/lab/ui/ActionFrom.tsx
+@@ -0,0 +1,75 @@
++// Folha «A partir do quadro»: escolhe-se o quadro e a ação, vê-se o resultado em miniatura e só depois se aplica.
++// Fica por baixo do palco, como a sequência: o desenho e a timeline continuam à vista e a funcionar.
++import { useEffect, useMemo, useRef, useState } from 'react';
++import type { Shot } from '../../core/types';
++import { isDrawSafe, useApp, useUI } from '../../core/store';
++import { objOf } from '../../core/ops';
++import { contentSVG } from '../../engine/render';
++import { evalShot } from '../../engine/scene';
++import { Ic } from '../../ui/Icons';
++import { IBtn } from '../../ui/widgets';
++import { tLab as t } from '../../i18n';
++import { actionFrom, type FromPlan, type Until } from '../from';
++import { GEN, type ActionId, type Recipe } from '../model';
++import { ACTIONS, actionDef, plan } from '../motion';
++import { labShot } from '../store';
++import { absorb, recipeOf } from '../sync';
++import { applyAction, target, viewAt } from './LabBar';
++import { secs } from './Sequence';
++
++/** Valor que só muda quando a pessoa para de mexer: arrastar a timeline não refaz a miniatura a cada quadro. */
++function useSettled<T>(v: T, ms = 170): T { const [x, setX] = useState(v); useEffect(() => { const id = setTimeout(() => setX(v), ms); return () => clearTimeout(id); }, [v, ms]); return x; }
++
++/** O próprio personagem, com os seus retoques, a fazer a ação nova. Só o ângulo que está à vista, e calculado depois do toque:
++ *  num telemóvel lento, a escolha acende logo e a miniatura chega a seguir. */
++function Trial({ shot, rootId, action, at, until, fps }: { shot: Shot; rootId: string; action: ActionId; at: number; until: Until; fps: number }) {
++  const svg = useRef<SVGSVGElement>(null), own = useRef<{ shot: Shot; r: Recipe } | null>(null), [trial, setTrial] = useState<{ sh: Shot; p: FromPlan } | null>(null), flip = (objOf(shot, rootId)?.p.scaleX ?? 1) < 0;
++  useEffect(() => {
++    const id = setTimeout(() => {
++      try { if (own.current?.shot !== shot) own.current = { shot, r: absorb(shot, rootId, fps) }; const p = actionFrom(own.current!.r, action, at, until, fps); setTrial({ p, sh: labShot(p.next, viewAt(shot, rootId, at, fps), fps, true) }); } catch { setTrial(null); }
++    }, 40); return () => clearTimeout(id);
++  }, [shot, rootId, action, at, until, fps]);
++  useEffect(() => {
++    if (!trial) return; const { sh, p } = trial, cycle = Math.round((actionDef(p.clip.action).dur * fps) / 24), lead = p.start ? Math.min(p.start, Math.round(fps * 0.5)) : 0, from = p.start - lead, to = Math.min(p.end ?? Infinity, p.settled + Math.max(cycle, fps)), n = Math.max(2, to - from), still = matchMedia('(prefers-reduced-motion: reduce)').matches; let raf = 0, last = -1; const t0 = performance.now();
++    const draw = (f: number) => { const el = svg.current; if (!el) return; el.innerHTML = contentSVG(evalShot(sh, f, fps, true), { W: 184, H: 326, quality: 'balanced', pre: 'af_' }); el.dataset.new = f >= p.start ? '1' : ''; };
++    if (still) { draw(p.settled + Math.round(cycle / 3)); return; }
++    const tick = (now: number) => { const f = from + (Math.floor(((now - t0) / 1000) * fps) % n); if (f !== last) { last = f; draw(f); } raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
++  }, [trial, fps]);
++  return <svg ref={svg} className="afTrial" viewBox="-92 -312 184 326" style={flip ? { transform: 'scaleX(-1)' } : undefined} role="img" aria-label={t('Pré-visualização de «{n}»', { n: t(actionDef(action).n) })} preserveAspectRatio="xMidYMax meet" />;
++}
++/** Sequência depois de aplicar, à escala do plano: o que fica, o que é novo e onde começa. */
++function Strip({ r, id, dur, fps }: { r: Recipe; id: string; dur: number; fps: number }) {
++  const segs = plan(r, fps).segs.filter((x) => x.at < dur), pc = (f: number) => (Math.max(0, Math.min(dur, f)) / dur) * 100;
++  return <div className="afStrip" aria-hidden="true">{segs.map((x, i) => { const end = segs[i + 1]?.at ?? dur; return <i key={i} data-new={x.c.id === id || undefined} data-gap={x.ci < 0 || undefined} style={{ left: pc(x.at) + '%', width: pc(end) - pc(x.at) + '%' }}><span>{x.ci < 0 ? '' : t(x.a.n)}</span></i>; })}</div>;
++}
++export default function ActionFrom() {
++  const s = useUI(), sh = s.shot(), fps = s.project!.fps, root = target(sh, s.sel)?.root ?? null, lab = root?.d.lab, r = useMemo(() => (root ? recipeOf(root) : null), [lab]), [pick, setPick] = useState<ActionId | null>(null), [until, setUntil] = useState<Until>('keep');
++  const close = () => s.set({ sheet: null }), at = s.frame, calm = useSettled(at), list = useRef<HTMLDivElement>(null), drawing = isDrawSafe(s);
++  const now = r && [...r.clips].sort((a, b) => a.at - b.at).filter((c) => c.at <= at).pop(), action = pick ?? (now?.action === 'wave' ? 'happy' : 'wave');
++  useEffect(() => { const l = list.current, b = l?.querySelector<HTMLElement>('[aria-checked=true]'); if (l && b) l.scrollLeft = b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2; }, []); // só de lado: a explicação fica à vista
++  if (!root || !r) return <section className="labSeqPanel actFrom"><header><b>{t('Ação a partir do quadro')}</b><span className="flex1" /><IBtn icon="close" sm label={t('Fechar')} onClick={close} /></header><p className="labHint">{t('Este plano não tem personagens do Creator Lab.')}</p></section>;
++  const p = actionFrom(r, action, at, until, fps), nm = (id: ActionId) => t(actionDef(id).n), go = (f: number) => { s.set({ playing: false }); s.setFrame(Math.max(0, Math.min(sh.dur - 1, f))); }, F = p.start + 1, names = p.later.map((c) => `«${nm(c.action)}» (${c.at + 1})`).join(', ');
++  // um personagem de uma versão anterior passa inteiro para o desenho e os movimentos novos: não se diz que «não muda»
++  const old = (lab.g ?? 0) < GEN, same = old ? null : <em>{t('não muda')}</em>;
++  const apply = () => { if (drawing) return; applyAction(root.id, action, at, until); close(); };
++  return <section className="labSeqPanel actFrom" aria-label={t('Ação a partir do quadro')}>
++    <header><Ic n="play" s={16} /><b><span className="afLong">{t('Ação a partir do quadro')}</span><span className="afShort">{t('A partir do quadro')}</span></b>
++      <div className="afStep" role="group" aria-label={t('Quadro onde a ação começa')}><button type="button" aria-label={t('Um quadro antes')} disabled={at <= 0} onClick={() => go(at - 1)}>−</button><input className="inp" inputMode="numeric" aria-label={t('Quadro onde a ação começa')} key={at} defaultValue={at + 1} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const v = parseInt(e.target.value); if (Number.isFinite(v)) go(v - 1); }} /><button type="button" aria-label={t('Um quadro depois')} disabled={at >= sh.dur - 1} onClick={() => go(at + 1)}>+</button></div>
++      <span className="flex1" /><IBtn icon="close" sm label={t('Fechar')} onClick={close} /></header>
++    <div className="afBody">
++      <div className="afInfo"><Trial shot={sh} rootId={root.id} action={action} at={calm} until={until} fps={fps} />
++        <div className="afSay" aria-live="polite">
++          <p>{p.start ? <>{t('Até ao quadro {f}', { f: F - 1 })}: <b>{p.before ? `«${nm(p.before.action)}»` : t('Pausa')}</b> {same}</> : <>{t('Desde o início do plano')}{p.swapped && <>: {t('troca')} <b>«{nm(p.swapped.action)}»</b></>}</>}</p>
++          <p className="afNew">{p.end ? t('Do quadro {a} ao {b}', { a: F, b: p.end }) : t('Do quadro {a} até ao fim', { a: F })}: <b>«{nm(action)}»</b>{p.settled > p.start && <small>{t('passagem suave até ao quadro {f} ({s} s)', { f: p.settled + 1, s: secs((p.settled - p.start) / fps) })}</small>}</p>
++          {p.later.length > 0 && <p>{until === 'keep' ? <>{t('Depois')}: {names} {same}</> : <>{t('Sai da sequência')}: <b className="afOut">{names}</b></>}</p>}
++          {old && <small className="afNote">{t('Personagem de versão anterior: passa para os movimentos novos. Os seus retoques ficam.')}</small>}
++          <Strip r={p.next} id={p.clip.id} dur={sh.dur} fps={fps} />
++        </div></div>
++      {p.later.length > 0 && <div className="labSeg afUntil" role="radiogroup" aria-label={t('Até onde vai a ação')}>{([['keep', 'Até à próxima ação'], ['rest', 'Até ao fim do plano']] as const).map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={until === k} className={until === k ? 'on' : ''} onClick={() => setUntil(k)}>{t(n)}</button>)}</div>}
++      <div className="afList" ref={list} role="radiogroup" aria-label={t('Ações')}>{ACTIONS.map((a) => <button key={a.id} type="button" role="radio" aria-checked={a.id === action} title={t(a.hint)} onClick={() => setPick(a.id)} onDoubleClick={apply}><Ic n={a.icon} s={18} /><span>{t(a.n)}</span></button>)}</div>
++    </div>
++    <footer>{drawing ? <small className="labHint">{t('As ações aplicam-se no modo Animação.')}</small> : null}<button type="button" className="btn pri" disabled={drawing} onClick={apply}><Ic n="check2" s={16} />{t('Aplicar «{n}» a partir do quadro {f}', { n: nm(action), f: F })}</button></footer>
++  </section>;
++}
++/** Abre a folha com a reprodução parada: o quadro que se vê é o quadro onde a ação começa. */
++export const openActionFrom = () => { const s = useApp.getState(); s.set({ sheet: 'from', panelOpen: false, playing: false, menu: null, ...(innerWidth < 900 && s.bottom === 'detail' ? { bottom: 'compact' as const } : {}) }); };
+diff --git a/src/lab/ui/LabBar.tsx b/src/lab/ui/LabBar.tsx
+index 20abb2f441aff35266789c0eedbf6657fe7d28d6..06bca68ab35e19fdb288984ffc05afecd7264f87 100644
+--- a/src/lab/ui/LabBar.tsx
++++ b/src/lab/ui/LabBar.tsx
+@@ -1,5 +1,5 @@
+ // No editor: barra do personagem do Creator Lab (ângulo, ações, voltar ao Lab) e folha com o Acervo e o Elenco.
+-import { useEffect, useMemo, useRef, useState } from 'react';
++import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+ import { isDrawSafe, useApp, useUI, type MenuItem } from '../../core/store';
+ import { objOf, shotOf } from '../../core/ops';
+ import { previewShot } from '../../engine/scene';
+@@ -7,10 +7,13 @@ import { setKey } from '../../engine/anim';
+ import type { Shot } from '../../core/types';
+ import { Ic } from '../../ui/Icons';
+ import { IBtn } from '../../ui/widgets';
++import { PuppetFocus } from '../../ui/puppetFocus';
+ import LibraryPanel from '../../ui/Library';
+ import { CharsPanel } from '../../ui/Panels';
+ import { tLab as t } from '../../i18n';
+-import { newClip, VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
++import { VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
++import { actionFrom, type Until } from '../from';
++import { openActionFrom } from './ActionFrom';
+ import { ACTIONS, actionDef, plan } from '../motion';
+ import { HANDS, MOUTHS } from '../art';
+ import { absorb, labRootOf, place, recipeOf } from '../sync';
+@@ -22,15 +25,15 @@ import { labMouths } from '../legacy';
+ import { descendants } from '../../engine/scene';
+ import '../lab.css';
+ 
+-/** Aplica uma ação a partir de um quadro, com passagem suave. Os quadros-chave feitos à mão ficam por cima. */
+-export function applyAction(rootId: string, action: ActionId, at: number, replace = false) {
++/** Aplica uma ação a partir de um quadro, com passagem suave. O que está antes não muda e os quadros-chave feitos à mão ficam por
++ *  cima. As ações que começam depois ficam onde estão, a não ser que se peça `rest` (a nova vai até ao fim). */
++export function applyAction(rootId: string, action: ActionId, at: number, until: Until = 'keep') {
+   const S = useApp.getState(), p = S.project; if (!p) return;
+   const sh = shotOf(p, S.shotId), root = objOf(sh, rootId);
+   if (!root || !root.d.lab) return;
+   const frameAt = Math.max(0, Math.min(Math.max(0, sh.dur - 1), Math.round(at)));
+   try {
+-    const r = absorb(sh, rootId, p.fps), a = actionDef(action), keep = replace ? [] : r.clips.filter((c) => c.at < frameAt), start = keep.length ? frameAt : 0;
+-    const next = { ...r, clips: [...keep, { ...newClip(action, start), pin: start > 0, times: a.stay ? 1 : 0, travel: false }], loop: false };
++    const a = actionDef(action), { next, start, end, later } = actionFrom(absorb(sh, rootId, p.fps), action, frameAt, until, p.fps), n = t(a.n);
+     let notes: string[] = [];
+     S.mutate('Ação: ' + a.n, (d) => { notes = place(shotOf(d, S.shotId), next, p.fps, { x: 0, y: 0, scale: 1 }, rootId).notes; });
+     const after = useApp.getState(), shAfter = after.project ? shotOf(after.project, after.shotId) : null;
+@@ -38,7 +41,8 @@ export function applyAction(rootId: string, action: ActionId, at: number, replac
+       const keptSel = after.sel.filter((id) => !!objOf(shAfter, id));
+       after.set({ sel: keptSel.length ? keptSel : [rootId], keySel: [], keyEdit: null, nodeSel: [], nodeSegment: null });
+     }
+-    useApp.getState().toast(notes[0] ?? (start ? t('«{n}» a partir do quadro {f}, com passagem suave.', { n: t(a.n), f: start + 1 }) : t('«{n}» aplicada desde o início.', { n: t(a.n) })), 'ok');
++    const say = end ? t('«{n}» do quadro {a} ao {b}. O resto ficou como estava.', { n, a: start + 1, b: end }) : start ? t('«{n}» do quadro {a} até ao fim.', { n, a: start + 1 }) : t('«{n}» aplicada desde o início.', { n });
++    useApp.getState().toast(notes[0] ?? say + (until === 'rest' && later.length ? ' ' + t('Desfazer repõe as ações que saíram.') : ''), 'ok');
+   } catch (err: any) {
+     useApp.getState().toast(t('Não foi possível aplicar a ação: ') + (err?.message || String(err)), 'err');
+   }
+@@ -54,12 +58,12 @@ export function layerItems(objId: string): MenuItem[] {
+   return [...L.map(([m, n, icon]): MenuItem => ({ label: t(n), icon, hint: t('em toda a animação'), run: () => moveLayer(objId, m, false) })), ...(here ? L.map(([m, n, icon], i): MenuItem => ({ label: t(n) + ' · ' + t('só daqui em diante'), icon, sep: !i, run: () => moveLayer(objId, m, true) })) : []), { label: t('Ordem original'), icon: 'undo', sep: true, run: () => moveLayer(objId, 'reset', false) }];
+ }
+ export function labActionItems(rootId: string): MenuItem[] {
+-  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: f ? t('a partir do quadro {f}, com passagem suave', { f: f + 1 }) : t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }];
++  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }];
+ }
+ /** Personagem do Lab em foco: o da seleção ou, sem nada escolhido, o do plano (o último usado, se houver vários). */
+ let lastRoot = '';
+-function target(sh: Shot, sel: string[]) { const r = labRootOf(sh, sel[0]); if (r) { lastRoot = r.id; return { root: r, picked: true }; } const l = sh.objects.filter((o) => o.d.lab && o.visible); return l.length ? { root: l.find((o) => o.id === lastRoot) ?? l[0], picked: false } : null; }
+-const viewAt = (sh: Shot, id: string, f: number, fps: number) => Math.round(Number(previewShot(sh, f, fps).byId.get(id)?.p.view) || 0);
++export function target(sh: Shot, sel: string[]) { const r = labRootOf(sh, sel[0]); if (r) { lastRoot = r.id; return { root: r, picked: true }; } const l = sh.objects.filter((o) => o.d.lab && o.visible); return l.length ? { root: l.find((o) => o.id === lastRoot) ?? l[0], picked: false } : null; }
++export const viewAt = (sh: Shot, id: string, f: number, fps: number) => Math.round(Number(previewShot(sh, f, fps).byId.get(id)?.p.view) || 0);
+ /** Muda o ângulo no plano todo ou só a partir do quadro atual. Os quatro ângulos viajam com o personagem, por isso qualquer um serve,
+  *  tenha ou não sido o de origem. O deslocamento no cenário é refeito para o ângulo novo; o que foi editado à mão fica. */
+ export function turnTo(rootId: string, v: number, from: 'all' | 'here') {
+@@ -81,29 +85,39 @@ export function LabProps() {
+   const root = labRootOf(s.shot(), s.sel[0]); if (!root) return null;
+   return <div className="labProps"><header><Ic n="chars" s={15} /><b>{t('Personagem do Creator Lab')}</b></header><Angles id={root.id} inline /><div className="labRow wrap"><button type="button" className="btn sm" onClick={() => s.set({ sheet: 'seq', panelOpen: false })}><Ic n="film" s={14} />{t('Ações e sequência')}</button><button type="button" className="btn sm" onClick={() => editInLab(root.id)}><Ic n="lab" s={14} />{t('Editar no Lab')}</button></div></div>;
+ }
++/** Ecrã estreito: a barra fica com o essencial, em botões largos, e o resto passa para «…». */
++function usePhone() { const [v, set] = useState(() => innerWidth < 900); useEffect(() => { const f = () => set(innerWidth < 900); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []); return v; }
+ export default function LabBar() {
+-  const s = useUI(), rep = useLab((x) => x.report), [open, setOpen] = useState(() => { try { return localStorage.getItem('va-labbar') !== '0'; } catch { return true; } });
++  const s = useUI(), phone = usePhone(), rep = useLab((x) => x.report), [open, setOpen] = useState(() => { try { return localStorage.getItem('va-labbar') !== '0'; } catch { return true; } });
++  // na Marionete do telemóvel começa sempre recolhida: o palco é para posar, e a etiqueta traz a barra quando fizer falta
++  const { focus } = useContext(PuppetFocus), [peek, setPeek] = useState(false), shown = focus ? peek : open; useEffect(() => { if (!focus) setPeek(false); }, [focus]);
+   if (!s.project) return null;
+   const sh = s.shot(), hit = target(sh, s.sel);
+-  const notes = rep && objOf(sh, rep.root) ? rep.notes : [], flip = (v: boolean) => { setOpen(v); try { localStorage.setItem('va-labbar', v ? '1' : '0'); } catch { /* sem armazenamento */ } };
++  const notes = rep && objOf(sh, rep.root) ? rep.notes : [], flip = (v: boolean) => { if (focus) return setPeek(v); setOpen(v); try { localStorage.setItem('va-labbar', v ? '1' : '0'); } catch { /* sem armazenamento */ } };
+   const warn = notes.length > 0 && <div className="labReport" role="alert"><header><Ic n="warn" s={16} /><b>{t('Personagem atualizado — precisa da sua atenção')}</b></header><ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul><div className="labRow"><button type="button" className="btn sm" onClick={() => { s.doUndo(); useLab.setState({ report: null }); }}>{t('Desfazer')}</button><button type="button" className="btn sm" onClick={() => { useLab.setState({ report: null }); goLab('model'); }}>{t('Voltar ao Lab')}</button><button type="button" className="btn sm pri" onClick={() => useLab.setState({ report: null })}>{t('Entendi')}</button></div></div>;
+   if (!hit || s.zen || s.playing || s.pivotEdit || s.penActive) return <>{warn}</>; const { root, picked } = hit, id = root.id, cur = viewAt(sh, id, s.frame, s.project.fps), V = VIEWS[viewByIndex(cur)];
+   // recolhida ou sem seleção: etiqueta compacta no canto que devolve a barra num toque
+-  if (!open || !picked) return <>{warn}{(s.sel.length === 0 || picked) && <button type="button" className="labPill" title={t('Abrir barra do personagem') + ': ' + root.name} aria-label={t('Abrir barra do personagem') + ': ' + root.name + ' — ' + t(V.n)} aria-expanded={false} onClick={() => { if (!picked) s.set({ sel: [id], focus: null }); flip(true); }}><Ic n="chars" s={15} /><span>{root.name}</span><em>{t(V.n)}</em><Ic n="chevD" s={13} /></button>}</>;
++  if (!shown || !picked) return <>{warn}{(s.sel.length === 0 || picked) && <button type="button" className="labPill" title={t('Abrir barra do personagem') + ': ' + root.name} aria-label={t('Abrir barra do personagem') + ': ' + root.name + ' — ' + t(V.n)} aria-expanded={false} onClick={() => { if (!picked) s.set({ sel: [id], focus: null }); flip(true); }}><Ic n="chars" s={15} /><span>{root.name}</span><em>{t(V.n)}</em><Ic n="chevD" s={13} /></button>}</>;
+   const subPos = (b: DOMRect) => ({ x: Math.max(8, Math.min(b.left, innerWidth - 260)), y: Math.max(56, Math.min(b.bottom + 4, innerHeight - 240)) });
+   const pop = (e: React.MouseEvent, title: string, items: MenuItem[]) => { const b = e.currentTarget.getBoundingClientRect(); s.set({ menu: { x: b.left, y: b.bottom, title, items } }); }, drawing = isDrawSafe(s);
+   const sw = (list: string[], prop: string, find: (o: any) => boolean): MenuItem[] => list.map((n, i) => ({ label: t(n), off: drawing, run: () => s.mutate(t(n), (p) => { const q = shotOf(p, sh.id), r = objOf(q, id); if (!r) return; const ev = prop === 'hand' ? previewShot(sh, s.frame, s.project!.fps) : null, val = (o: any): number => { if (!ev) return i; const [v, part] = String(o.d.lk).split('/'), at = (p: string) => descendants(sh, id).find((x) => x.d.lk === `${v}/${p}`); const n = handValue((p) => Number(ev.byId.get(at(p)?.id ?? '')?.p.rotation), v, part, i); return q.objects.some((x) => x.parent === o.id && x.d.si?.includes(n)) ? n : i; /* personagem de uma versão sem mãos viradas */ }; for (const o of prop === 'viseme' ? labMouths(q, r) : descendants(q, id).filter(find)) setKey(((q.tracks[o.id] ??= {})[prop] ??= { k: [] }), s.frame, val(o), 'hold'); }) }));
++  const seqSheet = () => s.set({ sheet: s.sheet === 'seq' ? null : 'seq', panelOpen: false }), layerMenu = (at: { x: number; y: number }) => { const x = s.sel[0]; if (!x || x === id) return s.toast(t('Escolha primeiro uma peça: dois toques no personagem.')); s.set({ menu: { ...at, title: t('Camadas') + ': ' + (objOf(sh, x)?.name ?? ''), items: layerItems(x) } }); };
++  // só as bocas que este personagem tem: um desenho de uma versão anterior não traz as acrescentadas depois
++  const mouths = (() => { const m = labMouths(sh, root)[0]; return m ? MOUTHS.filter((_, i) => sh.objects.some((x) => x.parent === m.id && x.d.si?.includes(i))) : MOUTHS; })();
+   const more = (e: React.MouseEvent) => {
+     const pos = subPos(e.currentTarget.getBoundingClientRect());
+     pop(e, root.name, [
+-      { label: t('Ação a partir deste quadro…'), icon: 'play', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ações'), items: labActionItems(id) } }) },
+-      { label: t('Mudar de ângulo só a partir daqui…'), icon: 'keyadd', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ângulo a partir do quadro {f}', { f: useApp.getState().frame + 1 }), items: [...viewNames(), [4, VIEWS.qL.n] as [number, string], [5, VIEWS.sideL.n] as [number, string]].map(([i, n]) => ({ label: t(n), on: i === cur, run: () => turnTo(id, i, 'here') })) } }) },
+-      { label: t('Boca neste quadro…'), icon: 'face', sep: true, off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Boca neste quadro'), items: sw(MOUTHS, 'viseme', () => false) } }) }, ...(['R', 'L'] as const).map((q): MenuItem => ({ label: t(q === 'R' ? 'Mão direita…' : 'Mão esquerda…'), icon: 'hand', off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Mão neste quadro'), items: sw(HANDS, 'hand', (o) => o.role === 'hand' + q) } }) })),
+-      { label: t('Rig avançado, quadro a quadro…'), icon: 'rig', sep: true, run: () => { const f = useApp.getState().frame; editInLab(id); enterPro(); useLab.setState({ frame: f }); } },
++      { label: t('Ação a partir do quadro {f}…', { f: s.frame + 1 }), icon: 'play', off: drawing, hint: drawing ? t('no modo Animação') : t('escolher, ver e aplicar'), run: openActionFrom },
++      ...(phone ? [{ label: t('Ações e sequência'), icon: 'film', on: s.sheet === 'seq', hint: t('ordem, duração, velocidade e intensidade'), run: seqSheet }] : []),
++      { label: t('Mudar de ângulo a partir do quadro {f}…', { f: s.frame + 1 }), icon: 'keyadd', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ângulo a partir do quadro {f}', { f: useApp.getState().frame + 1 }), items: [...viewNames(), [4, VIEWS.qL.n] as [number, string], [5, VIEWS.sideL.n] as [number, string]].map(([i, n]) => ({ label: t(n), on: i === cur, run: () => turnTo(id, i, 'here') })) } }) },
++      { label: t('Boca neste quadro…'), icon: 'face', sep: true, off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Boca neste quadro'), items: sw(mouths, 'viseme', () => false) } }) }, ...(['R', 'L'] as const).map((q): MenuItem => ({ label: t(q === 'R' ? 'Mão direita…' : 'Mão esquerda…'), icon: 'hand', off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Mão neste quadro'), items: sw(HANDS, 'hand', (o) => o.role === 'hand' + q) } }) })),
++      ...(phone ? [{ label: t('Camadas do personagem'), icon: 'layers2', sep: true, run: () => layerMenu(pos) }, { label: t('Editar no Creator Lab'), icon: 'lab', run: () => editInLab(id) }] : []),
++      { label: t('Rig avançado, quadro a quadro…'), icon: 'rig', sep: !phone, run: () => { const f = useApp.getState().frame; editInLab(id); enterPro(); useLab.setState({ frame: f }); } },
+       { label: t('Recolher esta barra'), icon: 'chevU', sep: true, run: () => flip(false) } ]);
+   };
+   return <>{warn}<div className="labBar" role="group" aria-label={t('Personagem') + ': ' + root.name}>
+-    <Angles id={id} /><IBtn icon="film" sm on={s.sheet === 'seq'} label={t('Ações e sequência')} onClick={() => s.set({ sheet: s.sheet === 'seq' ? null : 'seq', panelOpen: false })} /><IBtn icon="layers2" sm label={t('Camadas do personagem')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(), x = s.sel[0]; if (!x || x === id) return s.toast(t('Escolha primeiro uma peça: dois toques no personagem.')); s.set({ menu: { x: b.left, y: b.bottom, title: t('Camadas') + ': ' + (objOf(sh, x)?.name ?? ''), items: layerItems(x) } }); }} /><IBtn icon="lab" sm label={t('Editar no Creator Lab')} onClick={() => editInLab(id)} /><IBtn icon="more" sm label={t('Mais opções do personagem')} onClick={more} /><IBtn icon="chevU" sm className="labBarFold" label={t('Recolher barra do personagem')} onClick={() => flip(false)} />
++    <Angles id={id} />{!drawing && <button type="button" className={'labFrom' + (s.sheet === 'from' ? ' on' : '')} aria-expanded={s.sheet === 'from'} aria-label={t('Ação a partir do quadro {f}', { f: s.frame + 1 })} title={t('Ação a partir do quadro {f}', { f: s.frame + 1 })} onClick={() => (s.sheet === 'from' ? s.set({ sheet: null }) : openActionFrom())}><Ic n="play" s={15} /><span>{t('Ação')}<small>{t('do Q{f}', { f: s.frame + 1 })}</small></span></button>}
++    {!phone && <><IBtn icon="film" sm on={s.sheet === 'seq'} label={t('Ações e sequência')} onClick={seqSheet} /><IBtn icon="layers2" sm label={t('Camadas do personagem')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); layerMenu({ x: b.left, y: b.bottom }); }} /><IBtn icon="lab" sm label={t('Editar no Creator Lab')} onClick={() => editInLab(id)} /></>}<IBtn icon="more" sm label={t('Mais opções do personagem')} onClick={more} /><IBtn icon="chevU" sm className="labBarFold" label={t('Recolher barra do personagem')} onClick={() => flip(false)} />
+   </div></>;
+ }
+ /** Muda a receita de um personagem do plano sem perder o que foi editado à mão. */
+@@ -132,6 +146,6 @@ const held: { current: { speed?: number; power?: number; blend?: number } } = {
+ export function ResourceSheet() {
+   const sheet = useApp((s) => s.sheet), pen = useApp((s) => s.penActive), set = useApp((s) => s.set);
+   useEffect(() => { if (!sheet) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && !useApp.getState().menu) set({ sheet: null }); }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true); }, [sheet, set]);
+-  if (!sheet || sheet === 'seq' || pen) return null;
++  if (!sheet || sheet === 'seq' || sheet === 'from' || pen) return null;
+   return <section className="resSheet" role="region" aria-label={t(sheet === 'acervo' ? 'Acervo' : 'Elenco e movimentos')}><header><div className="labSeg">{([['acervo', 'Acervo'], ['elenco', 'Elenco e movimentos']] as const).map(([k, n]) => <button key={k} type="button" className={sheet === k ? 'on' : ''} aria-pressed={sheet === k} onClick={() => set({ sheet: k })}>{t(n)}</button>)}</div><span className="flex1" /><button type="button" className="ib sm" aria-label={t('Fechar')} onClick={() => set({ sheet: null })}><Ic n="close" s={18} /></button></header><div className="resBody">{sheet === 'acervo' ? <LibraryPanel /> : <CharsPanel />}</div></section>;
+ }
+diff --git a/src/ui/AnimBar.tsx b/src/ui/AnimBar.tsx
+index c5fdac2c7f604ddceef71b3a272387626658a16d..d23688e116852be4d9dab12033327d753aa448c8 100644
+--- a/src/ui/AnimBar.tsx
++++ b/src/ui/AnimBar.tsx
+@@ -117,7 +117,7 @@ export function openCharQuickMenu(x: number, y: number) {
+   const s = useApp.getState(), sh = s.shot();
+   const root = charRootOf(sh, s.sel[0]) || sh.objects.find((o) => o.visible && o.d.character) || null;
+   if (!root) return s.toast(t('Nenhum personagem encontrado neste plano.'));
+-  if (root.d.lab) return s.set({ menu: { x, y, title: root.name, items: labActionItems(root.id) } });
++  if (root.d.lab) return s.set({ menu: { x, y, title: t('Ação a partir do quadro {f}', { f: s.frame + 1 }), items: labActionItems(root.id) } });
+   const face = [root, ...descendants(sh, root.id)].find((o) => o.type === 'face') ?? null;
+   const drawSafe = isDrawSafe(s);
+   const items: MenuItem[] = MOTIONS.slice(0, 6).map((m) => ({
+diff --git a/src/ui/Docs.tsx b/src/ui/Docs.tsx
+index f750fe82c849f86b02016c3a3775a535f60c6f39..244abfa705a43d31d836ab5287a7119e5bb4d95d 100644
+--- a/src/ui/Docs.tsx
++++ b/src/ui/Docs.tsx
+@@ -16,7 +16,7 @@ const PT: { id: string; title: string; body: React.ReactNode }[] = [
+     <table><tbody>
+       <tr><td><b>Escolher o que está por baixo</b></td><td>Mantenha o dedo no palco (ou use o botão direito) e escolha na lista. Enquanto «A editar por baixo» estiver à vista, arrastar em cima dessa peça mexe nela, mesmo com uma luz ou outro desenho à frente. Toque no ✕ para largar.</td></tr>
+       <tr><td><b>Formas sem preenchimento</b></td><td>Toque perto da linha, ou no interior vazio. Depois de escolhida, a forma arrasta-se também pelo interior.</td></tr>
+-      <tr><td><b>Tamanho pelo centro</b></td><td>O botão das quatro setas, na barra <b>Ações</b>, mantém o centro parado. No computador, segure <b>Shift</b> (proporcional) ou <b>Alt</b> durante o arrasto. Uma peça unida cresce a partir da junta.</td></tr>
++      <tr><td><b>Tamanho pelo centro</b></td><td>O botão das quatro setas, na barra <b>Atalhos</b>, mantém o centro parado. No computador, segure <b>Shift</b> (proporcional) ou <b>Alt</b> durante o arrasto. Uma peça unida cresce a partir da junta.</td></tr>
+       <tr><td><b>Editar pivô</b></td><td>Na barra <b>Ações</b>, em <b>Propriedades</b> e na <b>Marionete</b>. Arraste em qualquer sítio do palco para levar o ponto vermelho; um toque põe-no ali.</td></tr>
+       <tr><td><b>Copiar valores de um quadro</b></td><td>Na timeline, mantenha o dedo (ou use o botão direito) num quadro: <b>Copiar valores do frame</b> e <b>Colar valores no frame</b>. Só mudam as propriedades copiadas. Com outro objeto escolhido, os valores passam para ele.</td></tr>
+       <tr><td><b>Copiar propriedades</b></td><td>Cor, contorno, opacidade, efeitos e estilo do texto, de um objeto para outro (<b>Ctrl+Alt+C</b> e <b>Ctrl+Alt+V</b>). Nome, forma, tamanho e lugar não mudam.</td></tr>
+@@ -37,10 +37,11 @@ const PT: { id: string; title: string; body: React.ReactNode }[] = [
+     <h3>Ângulos</h3><p>Frente, 3/4, lado e costas são desenhos separados. O botão de virar mostra o lado oposto em espelho. Se o personagem for assimétrico, ligue <b>Lado oposto próprio</b> no menu: passa a haver desenhos próprios para esse lado.</p>
+     <h3>Animar</h3><p>Dez ações: parado, andar, correr, saltar, sentar, acenar, alegre, triste, raiva e falar. Velocidade, intensidade e repetição mudam a ação; <b>Sequência</b> encadeia várias, com passagem suave. O <b>modo avançado</b> mostra as articulações: arraste-as e edite as chaves na régua. <b>Guardar atual</b> cria sempre um preset novo; o original não muda.</p>
+     <h3>Avisos</h3><p>Se uma mudança abrir um encaixe ou fizer a mão atravessar o chão, aparece um aviso no sítio, com <b>Corrigir</b> e <b>Desfazer</b>. Pode ignorá-lo.</p>
+-    <h3>No editor</h3><p><b>Levar para o editor</b> põe o personagem no plano. Selecione-o para ter a barra com os ângulos (que podem ser animados), as <b>Ações</b> a partir do quadro atual, a boca e as mãos, e <b>Lab</b> para voltar. Ao devolver, mantêm-se posição, tamanho, trilhas, pontos, cores e camadas que acrescentou. Se trocou uma peça que tinha retocado, o editor avisa e guarda esse retoque para quando voltar a ela.</p>
++    <h3>No editor</h3><p><b>Levar para o editor</b> põe o personagem no plano. Selecione-o para ter a barra com os ângulos (que podem ser animados), o botão <b>Ação</b>, a boca e as mãos, e <b>Lab</b> para voltar. Ao devolver, mantêm-se posição, tamanho, trilhas, pontos, cores e camadas que acrescentou. Se trocou uma peça que tinha retocado, o editor avisa e guarda esse retoque para quando voltar a ela.</p>
+     <h3>Zoom e nós</h3><p>Dois dedos ampliam e deslocam o palco do Lab em qualquer altura; com mouse, a roda amplia no ponteiro e o botão do meio desloca. O número entre − e + volta a enquadrar. <b>Editar nós</b> troca o painel por uma barra curta: toque num nó para o escolher, puxe as alças, toque numa linha para a curvar ou criar um nó ali. <b>Dois lados</b> repete a mudança no outro braço, perna ou olho. No teclado, as setas ajustam, <b>Delete</b> apaga e <b>Esc</b> termina.</p>
+     <h3>Sequências</h3><p>Em <b>Animar</b>, <b>+ Ação</b> cria uma sequência. Cada bloco tem a sua duração: puxe a borda, use − e + ou escreva os segundos; as outras ações reorganizam-se sozinhas. <b>Recomeçar no fim</b> liga o fim ao início sem salto. No editor, o mesmo painel abre pelo botão de película na barra do personagem, e <b>Plano = n s</b> ajusta o plano à sequência.</p>
+-    <h3>Ângulo e cena</h3><p>Ao levar um personagem novo, escolhe o projeto e depois a cena. No editor, a barra do personagem (ou <b>Propriedades</b>) muda o ângulo no plano todo; para o mudar só a partir de um quadro, use <b>⋯ → Mudar de ângulo só a partir daqui</b>. Sem nada selecionado, uma etiqueta com o nome do personagem traz a barra de volta.</p>
++    <h3>Ação a partir do quadro</h3><p>Leve a timeline ao quadro onde a mudança deve começar e toque em <b>Ação</b>, na barra do personagem. A folha diz o que fica como está, de que quadro a que quadro vai a ação nova e até onde dura a passagem suave; a miniatura mostra o resultado antes de o aplicar. O quadro acerta-se ali mesmo, com <b>−</b> e <b>+</b>. Se já houver ações mais à frente, elas ficam onde estão; escolha <b>Até ao fim do plano</b> para a nova as substituir. Desfazer repõe tudo.</p>
++    <h3>Ângulo e cena</h3><p>Ao levar um personagem novo, escolhe o projeto e depois a cena. No editor, a barra do personagem (ou <b>Propriedades</b>) muda o ângulo no plano todo; para o mudar só a partir de um quadro, use <b>⋯ → Mudar de ângulo a partir do quadro</b>. Sem nada selecionado, uma etiqueta com o nome do personagem traz a barra de volta.</p>
+     <h3>Onde ficou a Biblioteca</h3><p>Tudo o que estava em <b>Biblioteca</b> está no <b>Acervo</b>, e o painel <b>Personagens</b> chama-se <b>Elenco e movimentos</b>. Abrem-se por cima do editor, pelo menu do projeto (ou <b>Inserir</b>, no computador), pela <b>Composição → Projeto</b>, e também dentro do Creator Lab.</p></> },
+   { id: 'dobras', title: 'Dobras: articular um desenho', body: <>
+     <p>Uma <b>dobra</b> transforma qualquer linha ou forma num membro articulado: braço, perna, cauda, antena. Não é preciso montar ossos nem hierarquias.</p>
+diff --git a/src/ui/QuickBar.tsx b/src/ui/QuickBar.tsx
+index 089e799ff7b2e0adb97f24973a5cae27c0bf8800..6c5f198a7c09faa44b90c3120338e8956fba3ca0 100644
+--- a/src/ui/QuickBar.tsx
++++ b/src/ui/QuickBar.tsx
+@@ -54,7 +54,7 @@ function AnimFloatBar({ pupOnly }: { pupOnly?: boolean }) {
+   ] : [];
+ 
+   return (
+-    <StageBar id={pupOnly ? 'pupAcoes' : 'animAcoes'} label={pupOnly ? 'Atalhos da Marionete' : 'Ações de Animação'} short={pupOnly ? 'Cores' : 'Ações'} icon={pupOnly ? 'layers' : 'key'} movable start={!pupOnly && !phone /* no telemóvel começa recolhida, como no Desenho: o palco fica livre */} cls="animFloatBar">
++    <StageBar id={pupOnly ? 'pupAcoes' : 'animAcoes'} label={pupOnly ? 'Atalhos da Marionete' : 'Ações de Animação'} short={pupOnly ? 'Cores' : 'Atalhos'} icon={pupOnly ? 'layers' : 'key'} movable start={!pupOnly && !phone /* no telemóvel começa recolhida, como no Desenho: o palco fica livre */} cls="animFloatBar">
+       {colorEntries.length > 0 && <div className="ctxSwatches animFloatColors"><ColorFields compact entries={colorEntries} /></div>}
+       {r0 && <button ref={popBtn} type="button" className={'quickPopBtn' + (opOpen ? ' on' : '')} title={t('Opacidade rápida')} aria-label={t('Opacidade rápida')} onClick={() => setOpOpen(!opOpen)}>{Math.round((r0.p.opacity ?? 1) * 100)}%</button>}
+       {!drawSafe && <Bt icon="key" label={t('Gravar pose neste quadro (K)')} run={() => savePoseAction(false)} />}
+@@ -172,7 +172,7 @@ export default function QuickBar() {
+     </div>
+   </div> : null;
+ 
+-  return <StageBar id="acoes" label="Ações rápidas" short="Ações" icon="more" movable start={!compact}>
++  return <StageBar id="acoes" label="Ações rápidas" short="Atalhos" icon="more" movable start={!compact}>
+     {alignBox}
+     {many ? <>
+       <Bt icon="group" label="Agrupar" run={doGroup} /><Bt icon="alignC" label="Alinhar" on={aligning} run={() => setAligning(!aligning)} />
+diff --git a/src/ui/Studio.tsx b/src/ui/Studio.tsx
+index 8dc612a2bd7ec612eaceb1ece702f76f9af3545f..d2dc99f0718d6939ce86b3ebb4f68c42be1bc0e6 100644
+--- a/src/ui/Studio.tsx
++++ b/src/ui/Studio.tsx
+@@ -12,6 +12,7 @@ import PropsPanel, { ContextBar } from './Props';
+ import LayersPanel from './LayersPanel';
+ import { ProjPanel, RigPanel } from './Panels';
+ import LabBar, { ResourceSheet, SeqPanel } from '../lab/ui/LabBar';
++import ActionFrom from '../lab/ui/ActionFrom';
+ import { goLab } from '../lab/store';
+ import TurnBar from './TurnBar';
+ import { KeyBadge } from './KeyDock';
+@@ -330,7 +331,7 @@ export default function Studio() {
+             <button className="btn" onClick={()=>dispatchEvent(new CustomEvent('va-pen',{detail:'cancel'}))}>{t('Cancelar')}</button>
+           </div>}
+           </div>
+-          {seq && <SeqPanel />}{!wide && <Sheet />}
++          {seq && <SeqPanel />}{low && S.sheet === 'from' && <ActionFrom />}{!wide && <Sheet />}
+           {pupFocus && <div className="pupSlot" ref={setPupSlot} />}
+           {pupFocus && PUPPET_MODES.includes(S.mode) && bottomBar}
+           {!S.zen && !pupFocus && <>
+diff --git a/src/ui/rc21.css b/src/ui/rc21.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..55699d7b580a00ad85bd41d03fea7ef08cbb6ba3
+--- /dev/null
++++ b/src/ui/rc21.css
+@@ -0,0 +1,106 @@
++/* Conforto no telemóvel e folha «Ação a partir do quadro». Só medidas, espaço e sobreposições: cores e formas são as do editor. */
++
++/* ───── folha «A partir do quadro» ───── */
++.labSeqPanel.actFrom{max-height:min(60%,424px)}
++.actFrom>header{flex-wrap:nowrap}.actFrom>header>svg{flex:none;color:var(--accent)}.actFrom>header b{flex:none}.afShort{display:none}
++.afStep{display:flex;flex:none;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
++.afStep button{width:40px;height:36px;border:0;background:none;font-size:20px;line-height:1;color:var(--ink);touch-action:manipulation}
++.afStep button:active{background:var(--panel3)}.afStep button:disabled{opacity:.35}
++.afStep .inp{width:52px;height:36px;min-height:0;padding:0 2px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0!important;text-align:center;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
++.afBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:8px 10px}
++.afInfo{display:flex;gap:10px;min-width:0;flex:none}
++.afTrial{flex:none;width:76px;height:124px;border:1px solid var(--line);border-radius:4px;background:#fff}
++.afTrial[data-new='1']{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
++.afSay{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.32}
++.afSay p{margin:0}.afSay em{font-style:normal;color:var(--mute);font-size:12px;white-space:nowrap}.afSay small{display:block;color:var(--mute);font-size:12px}
++.afNew{padding-left:8px;border-left:3px solid var(--accent)}.afNew b{color:var(--accent)}.afOut{font-weight:600;color:var(--danger)}.afSay .afNote{color:var(--ink)}
++.afStrip{position:relative;height:22px;margin-top:auto;flex:none;border-radius:3px;background:var(--panel2);overflow:hidden}
++.afStrip i{position:absolute;top:0;bottom:0;display:flex;align-items:center;padding:0 5px;border-right:1px solid var(--panel);background:var(--panel3);font-style:normal;font-size:11px;color:var(--ink);overflow:hidden;white-space:nowrap}
++.afStrip i[data-gap]{background:none}.afStrip i[data-new]{background:var(--fill);color:#fff}
++.afUntil{flex:none;display:grid!important;grid-template-columns:1fr 1fr}.afUntil button{min-height:38px}
++.afList{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:minmax(84px,max-content);gap:6px;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:3px;flex:none;scrollbar-width:thin}
++.afList button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font-size:12px;font-weight:550;line-height:1.15;text-align:center;touch-action:manipulation}
++.afList button svg{color:var(--mute)}.afList button span{max-width:92px}
++.afList button[aria-checked=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));box-shadow:inset 0 0 0 1px var(--accent)}.afList button[aria-checked=true] svg{color:var(--accent)}
++/* enquanto se escolhe a ação, os atalhos da seleção não tapam o personagem */
++.studio:has(.actFrom) .stageArea :is(.quickBar,.barTab){display:none}
++.actFrom>footer{flex:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-top:1px solid var(--line)}
++.actFrom>footer .btn.pri{flex:1;min-height:44px;white-space:normal;line-height:1.15;font-weight:600}
++
++/* ───── barra do personagem ───── */
++.labFrom{display:flex;align-items:center;gap:6px;height:36px;padding:0 10px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:none;color:var(--ink);flex:none;touch-action:manipulation}
++.labFrom svg{flex:none;color:var(--accent)}.labFrom span{display:flex;align-items:baseline;gap:4px;font-size:13px;font-weight:600;white-space:nowrap}.labFrom small{font-size:11.5px;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
++.labFrom.on{background:var(--fill);color:#fff}.labFrom.on :is(svg,small){color:inherit}
++
++@media(min-width:900px){
++  .actFrom .afBody{display:grid;grid-template-columns:minmax(330px,440px) 1fr;grid-template-rows:auto 1fr;align-content:start;column-gap:16px}
++  .actFrom .afInfo{grid-column:1}.actFrom .afUntil{grid-column:1;align-self:start}
++  .actFrom .afList{grid-column:2;grid-row:1/3;grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));overflow:visible}.actFrom .afList button{min-height:46px}
++  .actFrom>footer .btn.pri{flex:none;min-width:300px;min-height:36px;margin-left:auto}
++}
++@media(max-width:899px){
++  .afLong{display:none}.afShort{display:inline}
++  .afStep button{width:44px;height:42px}.afStep .inp{height:42px}
++  .actFrom>header .ib.sm{width:42px;height:42px}
++
++  /* poucos botões, todos largos; o resto está em «…» */
++  .labBar{padding:2px;gap:0;max-width:calc(100% - 60px)}
++  .labBar .labAngles button{height:42px;min-width:40px;padding:0 7px;font-size:13px}
++  .labBar .labAngles .mir{min-width:38px;padding:0}.labBar .labAngles .mir:disabled{display:none}
++  .labBar .labAngles:has(.mir:not(:disabled)) button:not(.mir){min-width:36px;padding:0 4px;font-size:12.5px}
++  .labBar .labFrom{height:42px;padding:0 9px}.labBar .labFrom span{flex-direction:column;align-items:flex-start;gap:0;line-height:1.12}
++  /* com a folha aberta, o palco fica só com o desenho: o ângulo e as vistas voltam ao fechar */
++  .studio:has(.actFrom) :is(.labBar,.labPill,.puppetDock,.vtoolsCompact){display:none}
++  .labBar .ib.sm{width:42px;height:42px;flex:none}
++  .labPill{height:42px}
++  /* a régua da Marionete fica no topo do palco: a barra e a etiqueta do personagem descem, em vez de ficarem por baixo dela */
++  .labBar,.labPill{top:calc(8px + var(--pup-t,0px))}
++
++  /* o interruptor da Marionete desce para uma linha própria em vez de empurrar a barra do personagem */
++  .stageArea:has(.puppetDock) .labBar{left:8px;max-width:calc(100% - 60px)}
++  .stageArea:has(.labBar) .puppetDock{top:62px}
++  /* o separador recolhido nunca fica por cima da barra da peça escolhida */
++  .stageArea:has(.quickBar[data-side=bottom]) .barTab[data-side=bottom]{bottom:calc(66px + var(--pup-b,0px))}
++  .stageArea:has(.quickBar[data-side=top]) .barTab[data-side=top]{top:calc(110px + var(--pup-t,0px))}
++  .barTab{height:42px}
++}
++
++/* ───── alvos de toque: mais altos e largos, sem mudar de sítio nem de aspeto ───── */
++@media(max-width:899px){
++  .studio .projectTools .editor-brand{min-width:40px;min-height:40px;justify-content:center}
++  .studio .projectTools .project-name{min-height:40px}.studio .projectTools .studio-shot{height:40px}
++  .vtoolsCompact .ib.sm{width:42px;height:42px;min-width:42px;min-height:42px}
++  .studio .compactVA{margin-block:1px 2px;padding-block:1px}
++  .studio .compactVA .partBar{min-height:42px;padding-block:1px}
++  .studio .compactVA .partBar button:not(.ib),.studio .compactVA .partBar .ib{height:40px;min-height:40px}
++  .studio .compactVA .partBar .pupAnimBtn{min-width:40px}
++  .studio .transport{min-height:42px}
++  .transportRC .ib.sm{height:40px!important;min-height:40px!important}.transportRC .autoKeyBtn{height:40px!important;min-height:40px!important}
++  .studio .transport .frameBox .inp{height:40px}
++  .studio .compactVA .strip>div{height:42px!important}.studio .compactVA .strip button{height:40px;line-height:17px}
++  .studio .detailTabs .seg>button,.studio .timelineDock.expanded .seg>button{height:38px;min-height:38px}
++  /* nas linhas da timeline o botão fica do mesmo tamanho; a zona sensível é que cresce */
++  .timelineDock .ib.sm{position:relative}.timelineDock .ib.sm::after{content:'';position:absolute;inset:-5px}
++  .timelineDock.curves .chip{min-height:36px}.mobilePanel[data-panel=proj] .btn.sm{min-height:38px}
++  .ctxSwatches .colorSwatch{width:40px;min-width:40px;height:38px;min-height:38px!important}.studio .ctxMain>:is(.btn.sm,.inp){min-height:38px}
++  .desk-header .desk-icon{min-width:40px}.atelier .edition button{min-width:40px;min-height:40px}
++  .labSeqPanel>header .btn.sm{min-height:40px}.labSeqPanel>header .ib.sm{width:42px;height:42px}.labSeqPanel .btn.sm{min-height:38px}
++}
++@media(max-width:380px){.labBar .labAngles button{min-width:36px;padding:0 5px;font-size:12.5px}.labBar .labFrom{padding:0 7px;gap:4px}.labBar .labFrom span{font-size:12.5px}.labBar .ib.sm{width:38px}.labBar .labAngles:has(.mir:not(:disabled)) button:not(.mir){min-width:31px;padding:0 3px;font-size:12px}.labBar .labAngles .mir{min-width:34px}.labBar .labAngles:has(.mir:not(:disabled))+.labFrom>svg{display:none}}
++/* ecrã baixo: a miniatura encolhe e a tira de quadros dá lugar à folha (o passo de quadro está no topo dela) */
++@media(max-width:899px) and (max-height:720px){.labSeqPanel.actFrom{max-height:min(62%,352px)}.afTrial{width:58px;height:92px}.afSay{font-size:12.5px;gap:3px}.afList button{min-height:44px}.actFrom:has(.afUntil) .afList{grid-template-rows:auto}.actFrom:has(.afNote) .afStrip{display:none}.afBody{gap:6px;padding-block:6px}.studio:has(.actFrom) .compactVA :is(.partBar,.strip){display:none}}
++/* telemóvel deitado: a folha (e a sequência) ficam ao lado do palco, em toda a altura, em vez de espremidas por baixo */
++@media(min-width:600px) and (max-width:899px) and (max-height:560px){
++  .studio .editColumn:has(>.labSeqPanel){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(320px,47vw)!important;grid-template-rows:minmax(0,1fr) auto!important;min-height:0}
++  .studio .editColumn:has(>.labSeqPanel)>.stageArea{display:flex!important;grid-area:1/1/2/2!important;min-height:0}
++  .studio .editColumn:has(>.labSeqPanel)>.labSeqPanel{grid-area:1/2/3/3;max-height:none;min-height:0;border-top:0;border-left:1px solid var(--line)}
++  .studio .editColumn:has(>.labSeqPanel)>:not(.stageArea):not(.labSeqPanel){grid-area:2/1/3/2;min-width:0}
++  .studio .editColumn:has(>.labSeqPanel) .compactVA :is(.partBar,.strip){display:none}
++  /* sem folha aberta: os botões de vista ficam no palco, em vez de por cima da timeline ao lado */
++  .studio .editColumn:has(.compactVA):not(:has(>.labSeqPanel)) .vtoolsCompact{top:62px;right:calc(max(305px,44vw) + 8px)}
++  .actFrom .afStrip{display:none}.actFrom>footer{padding-block:5px}.actFrom>footer .btn.pri{min-height:40px}
++}
++@media(min-width:900px){
++  /* a barra de atalhos, quando sobe, fica por baixo da barra do personagem */
++  .stageArea:has(.labBar) .quickBar[data-side=top]{top:calc(56px + var(--pup-t,0px))}
++}

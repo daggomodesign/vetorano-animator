@@ -83,7 +83,7 @@ export interface Menu { x: number; y: number; title?: string; items: MenuItem[] 
 export interface S {
   /** edição de chave no palco: quadro da chave em edição */ keyEdit: { f: number } | null;
   parts: boolean; candidates: string[] | null; precision: boolean;
-  screen: 'manager' | 'studio' | 'lab'; /** folha sobre o editor com os recursos que tinham aba própria até à RC13 */ sheet: 'acervo' | 'elenco' | 'seq' | null; project: Project | null; shotId: string;
+  screen: 'manager' | 'studio' | 'lab'; /** folha sobre o editor com os recursos que tinham aba própria até à RC13 */ sheet: 'acervo' | 'elenco' | 'seq' | /** ação a partir de um quadro */ 'from' | null; project: Project | null; shotId: string;
   sel: string[]; focus: string | null; tool: ToolId; toolOpts: ToolOpts; mode: Mode; prevMode: Mode;
   frame: number; playing: boolean; loopMode: 'once' | 'loop' | 'pingpong'; speed: number; range: [number, number] | null; playScope: 'shot' | 'all';
   /** RC9: revisão do episódio, pedida de propósito («Rever animação»). Só ela usa o enquadramento de exportação; acaba quando a reprodução para e devolve o âmbito anterior. Reproduzir nunca muda de vista sozinho. */ review: { scope: 'shot' | 'all' } | null;

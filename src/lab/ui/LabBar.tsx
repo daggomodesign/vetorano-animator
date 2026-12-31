@@ -1,5 +1,5 @@
 // No editor: barra do personagem do Creator Lab (ângulo, ações, voltar ao Lab) e folha com o Acervo e o Elenco.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isDrawSafe, useApp, useUI, type MenuItem } from '../../core/store';
 import { objOf, shotOf } from '../../core/ops';
 import { previewShot } from '../../engine/scene';
@@ -7,10 +7,13 @@ import { setKey } from '../../engine/anim';
 import type { Shot } from '../../core/types';
 import { Ic } from '../../ui/Icons';
 import { IBtn } from '../../ui/widgets';
+import { PuppetFocus } from '../../ui/puppetFocus';
 import LibraryPanel from '../../ui/Library';
 import { CharsPanel } from '../../ui/Panels';
 import { tLab as t } from '../../i18n';
-import { newClip, VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
+import { VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
+import { actionFrom, type Until } from '../from';
+import { openActionFrom } from './ActionFrom';
 import { ACTIONS, actionDef, plan } from '../motion';
 import { HANDS, MOUTHS } from '../art';
 import { absorb, labRootOf, place, recipeOf } from '../sync';
@@ -22,15 +25,15 @@ import { labMouths } from '../legacy';
 import { descendants } from '../../engine/scene';
 import '../lab.css';
 
-/** Aplica uma ação a partir de um quadro, com passagem suave. Os quadros-chave feitos à mão ficam por cima. */
-export function applyAction(rootId: string, action: ActionId, at: number, replace = false) {
+/** Aplica uma ação a partir de um quadro, com passagem suave. O que está antes não muda e os quadros-chave feitos à mão ficam por
+ *  cima. As ações que começam depois ficam onde estão, a não ser que se peça `rest` (a nova vai até ao fim). */
+export function applyAction(rootId: string, action: ActionId, at: number, until: Until = 'keep') {
   const S = useApp.getState(), p = S.project; if (!p) return;
   const sh = shotOf(p, S.shotId), root = objOf(sh, rootId);
   if (!root || !root.d.lab) return;
   const frameAt = Math.max(0, Math.min(Math.max(0, sh.dur - 1), Math.round(at)));
   try {
-    const r = absorb(sh, rootId, p.fps), a = actionDef(action), keep = replace ? [] : r.clips.filter((c) => c.at < frameAt), start = keep.length ? frameAt : 0;
-    const next = { ...r, clips: [...keep, { ...newClip(action, start), pin: start > 0, times: a.stay ? 1 : 0, travel: false }], loop: false };
+    const a = actionDef(action), { next, start, end, later } = actionFrom(absorb(sh, rootId, p.fps), action, frameAt, until, p.fps), n = t(a.n);
     let notes: string[] = [];
     S.mutate('Ação: ' + a.n, (d) => { notes = place(shotOf(d, S.shotId), next, p.fps, { x: 0, y: 0, scale: 1 }, rootId).notes; });
     const after = useApp.getState(), shAfter = after.project ? shotOf(after.project, after.shotId) : null;
@@ -38,7 +41,8 @@ export function applyAction(rootId: string, action: ActionId, at: number, replac
       const keptSel = after.sel.filter((id) => !!objOf(shAfter, id));
       after.set({ sel: keptSel.length ? keptSel : [rootId], keySel: [], keyEdit: null, nodeSel: [], nodeSegment: null });
     }
-    useApp.getState().toast(notes[0] ?? (start ? t('«{n}» a partir do quadro {f}, com passagem suave.', { n: t(a.n), f: start + 1 }) : t('«{n}» aplicada desde o início.', { n: t(a.n) })), 'ok');
+    const say = end ? t('«{n}» do quadro {a} ao {b}. O resto ficou como estava.', { n, a: start + 1, b: end }) : start ? t('«{n}» do quadro {a} até ao fim.', { n, a: start + 1 }) : t('«{n}» aplicada desde o início.', { n });
+    useApp.getState().toast(notes[0] ?? say + (until === 'rest' && later.length ? ' ' + t('Desfazer repõe as ações que saíram.') : ''), 'ok');
   } catch (err: any) {
     useApp.getState().toast(t('Não foi possível aplicar a ação: ') + (err?.message || String(err)), 'err');
   }
@@ -54,12 +58,12 @@ export function layerItems(objId: string): MenuItem[] {
   return [...L.map(([m, n, icon]): MenuItem => ({ label: t(n), icon, hint: t('em toda a animação'), run: () => moveLayer(objId, m, false) })), ...(here ? L.map(([m, n, icon], i): MenuItem => ({ label: t(n) + ' · ' + t('só daqui em diante'), icon, sep: !i, run: () => moveLayer(objId, m, true) })) : []), { label: t('Ordem original'), icon: 'undo', sep: true, run: () => moveLayer(objId, 'reset', false) }];
 }
 export function labActionItems(rootId: string): MenuItem[] {
-  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: f ? t('a partir do quadro {f}, com passagem suave', { f: f + 1 }) : t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }];
+  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }];
 }
 /** Personagem do Lab em foco: o da seleção ou, sem nada escolhido, o do plano (o último usado, se houver vários). */
 let lastRoot = '';
-function target(sh: Shot, sel: string[]) { const r = labRootOf(sh, sel[0]); if (r) { lastRoot = r.id; return { root: r, picked: true }; } const l = sh.objects.filter((o) => o.d.lab && o.visible); return l.length ? { root: l.find((o) => o.id === lastRoot) ?? l[0], picked: false } : null; }
-const viewAt = (sh: Shot, id: string, f: number, fps: number) => Math.round(Number(previewShot(sh, f, fps).byId.get(id)?.p.view) || 0);
+export function target(sh: Shot, sel: string[]) { const r = labRootOf(sh, sel[0]); if (r) { lastRoot = r.id; return { root: r, picked: true }; } const l = sh.objects.filter((o) => o.d.lab && o.visible); return l.length ? { root: l.find((o) => o.id === lastRoot) ?? l[0], picked: false } : null; }
+export const viewAt = (sh: Shot, id: string, f: number, fps: number) => Math.round(Number(previewShot(sh, f, fps).byId.get(id)?.p.view) || 0);
 /** Muda o ângulo no plano todo ou só a partir do quadro atual. Os quatro ângulos viajam com o personagem, por isso qualquer um serve,
  *  tenha ou não sido o de origem. O deslocamento no cenário é refeito para o ângulo novo; o que foi editado à mão fica. */
 export function turnTo(rootId: string, v: number, from: 'all' | 'here') {
@@ -81,29 +85,39 @@ export function LabProps() {
   const root = labRootOf(s.shot(), s.sel[0]); if (!root) return null;
   return <div className="labProps"><header><Ic n="chars" s={15} /><b>{t('Personagem do Creator Lab')}</b></header><Angles id={root.id} inline /><div className="labRow wrap"><button type="button" className="btn sm" onClick={() => s.set({ sheet: 'seq', panelOpen: false })}><Ic n="film" s={14} />{t('Ações e sequência')}</button><button type="button" className="btn sm" onClick={() => editInLab(root.id)}><Ic n="lab" s={14} />{t('Editar no Lab')}</button></div></div>;
 }
+/** Ecrã estreito: a barra fica com o essencial, em botões largos, e o resto passa para «…». */
+function usePhone() { const [v, set] = useState(() => innerWidth < 900); useEffect(() => { const f = () => set(innerWidth < 900); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []); return v; }
 export default function LabBar() {
-  const s = useUI(), rep = useLab((x) => x.report), [open, setOpen] = useState(() => { try { return localStorage.getItem('va-labbar') !== '0'; } catch { return true; } });
+  const s = useUI(), phone = usePhone(), rep = useLab((x) => x.report), [open, setOpen] = useState(() => { try { return localStorage.getItem('va-labbar') !== '0'; } catch { return true; } });
+  // na Marionete do telemóvel começa sempre recolhida: o palco é para posar, e a etiqueta traz a barra quando fizer falta
+  const { focus } = useContext(PuppetFocus), [peek, setPeek] = useState(false), shown = focus ? peek : open; useEffect(() => { if (!focus) setPeek(false); }, [focus]);
   if (!s.project) return null;
   const sh = s.shot(), hit = target(sh, s.sel);
-  const notes = rep && objOf(sh, rep.root) ? rep.notes : [], flip = (v: boolean) => { setOpen(v); try { localStorage.setItem('va-labbar', v ? '1' : '0'); } catch { /* sem armazenamento */ } };
+  const notes = rep && objOf(sh, rep.root) ? rep.notes : [], flip = (v: boolean) => { if (focus) return setPeek(v); setOpen(v); try { localStorage.setItem('va-labbar', v ? '1' : '0'); } catch { /* sem armazenamento */ } };
   const warn = notes.length > 0 && <div className="labReport" role="alert"><header><Ic n="warn" s={16} /><b>{t('Personagem atualizado — precisa da sua atenção')}</b></header><ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul><div className="labRow"><button type="button" className="btn sm" onClick={() => { s.doUndo(); useLab.setState({ report: null }); }}>{t('Desfazer')}</button><button type="button" className="btn sm" onClick={() => { useLab.setState({ report: null }); goLab('model'); }}>{t('Voltar ao Lab')}</button><button type="button" className="btn sm pri" onClick={() => useLab.setState({ report: null })}>{t('Entendi')}</button></div></div>;
   if (!hit || s.zen || s.playing || s.pivotEdit || s.penActive) return <>{warn}</>; const { root, picked } = hit, id = root.id, cur = viewAt(sh, id, s.frame, s.project.fps), V = VIEWS[viewByIndex(cur)];
   // recolhida ou sem seleção: etiqueta compacta no canto que devolve a barra num toque
-  if (!open || !picked) return <>{warn}{(s.sel.length === 0 || picked) && <button type="button" className="labPill" title={t('Abrir barra do personagem') + ': ' + root.name} aria-label={t('Abrir barra do personagem') + ': ' + root.name + ' — ' + t(V.n)} aria-expanded={false} onClick={() => { if (!picked) s.set({ sel: [id], focus: null }); flip(true); }}><Ic n="chars" s={15} /><span>{root.name}</span><em>{t(V.n)}</em><Ic n="chevD" s={13} /></button>}</>;
+  if (!shown || !picked) return <>{warn}{(s.sel.length === 0 || picked) && <button type="button" className="labPill" title={t('Abrir barra do personagem') + ': ' + root.name} aria-label={t('Abrir barra do personagem') + ': ' + root.name + ' — ' + t(V.n)} aria-expanded={false} onClick={() => { if (!picked) s.set({ sel: [id], focus: null }); flip(true); }}><Ic n="chars" s={15} /><span>{root.name}</span><em>{t(V.n)}</em><Ic n="chevD" s={13} /></button>}</>;
   const subPos = (b: DOMRect) => ({ x: Math.max(8, Math.min(b.left, innerWidth - 260)), y: Math.max(56, Math.min(b.bottom + 4, innerHeight - 240)) });
   const pop = (e: React.MouseEvent, title: string, items: MenuItem[]) => { const b = e.currentTarget.getBoundingClientRect(); s.set({ menu: { x: b.left, y: b.bottom, title, items } }); }, drawing = isDrawSafe(s);
   const sw = (list: string[], prop: string, find: (o: any) => boolean): MenuItem[] => list.map((n, i) => ({ label: t(n), off: drawing, run: () => s.mutate(t(n), (p) => { const q = shotOf(p, sh.id), r = objOf(q, id); if (!r) return; const ev = prop === 'hand' ? previewShot(sh, s.frame, s.project!.fps) : null, val = (o: any): number => { if (!ev) return i; const [v, part] = String(o.d.lk).split('/'), at = (p: string) => descendants(sh, id).find((x) => x.d.lk === `${v}/${p}`); const n = handValue((p) => Number(ev.byId.get(at(p)?.id ?? '')?.p.rotation), v, part, i); return q.objects.some((x) => x.parent === o.id && x.d.si?.includes(n)) ? n : i; /* personagem de uma versão sem mãos viradas */ }; for (const o of prop === 'viseme' ? labMouths(q, r) : descendants(q, id).filter(find)) setKey(((q.tracks[o.id] ??= {})[prop] ??= { k: [] }), s.frame, val(o), 'hold'); }) }));
+  const seqSheet = () => s.set({ sheet: s.sheet === 'seq' ? null : 'seq', panelOpen: false }), layerMenu = (at: { x: number; y: number }) => { const x = s.sel[0]; if (!x || x === id) return s.toast(t('Escolha primeiro uma peça: dois toques no personagem.')); s.set({ menu: { ...at, title: t('Camadas') + ': ' + (objOf(sh, x)?.name ?? ''), items: layerItems(x) } }); };
+  // só as bocas que este personagem tem: um desenho de uma versão anterior não traz as acrescentadas depois
+  const mouths = (() => { const m = labMouths(sh, root)[0]; return m ? MOUTHS.filter((_, i) => sh.objects.some((x) => x.parent === m.id && x.d.si?.includes(i))) : MOUTHS; })();
   const more = (e: React.MouseEvent) => {
     const pos = subPos(e.currentTarget.getBoundingClientRect());
     pop(e, root.name, [
-      { label: t('Ação a partir deste quadro…'), icon: 'play', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ações'), items: labActionItems(id) } }) },
-      { label: t('Mudar de ângulo só a partir daqui…'), icon: 'keyadd', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ângulo a partir do quadro {f}', { f: useApp.getState().frame + 1 }), items: [...viewNames(), [4, VIEWS.qL.n] as [number, string], [5, VIEWS.sideL.n] as [number, string]].map(([i, n]) => ({ label: t(n), on: i === cur, run: () => turnTo(id, i, 'here') })) } }) },
-      { label: t('Boca neste quadro…'), icon: 'face', sep: true, off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Boca neste quadro'), items: sw(MOUTHS, 'viseme', () => false) } }) }, ...(['R', 'L'] as const).map((q): MenuItem => ({ label: t(q === 'R' ? 'Mão direita…' : 'Mão esquerda…'), icon: 'hand', off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Mão neste quadro'), items: sw(HANDS, 'hand', (o) => o.role === 'hand' + q) } }) })),
-      { label: t('Rig avançado, quadro a quadro…'), icon: 'rig', sep: true, run: () => { const f = useApp.getState().frame; editInLab(id); enterPro(); useLab.setState({ frame: f }); } },
+      { label: t('Ação a partir do quadro {f}…', { f: s.frame + 1 }), icon: 'play', off: drawing, hint: drawing ? t('no modo Animação') : t('escolher, ver e aplicar'), run: openActionFrom },
+      ...(phone ? [{ label: t('Ações e sequência'), icon: 'film', on: s.sheet === 'seq', hint: t('ordem, duração, velocidade e intensidade'), run: seqSheet }] : []),
+      { label: t('Mudar de ângulo a partir do quadro {f}…', { f: s.frame + 1 }), icon: 'keyadd', off: drawing, hint: drawing ? t('no modo Animação') : undefined, run: () => useApp.getState().set({ menu: { ...pos, title: t('Ângulo a partir do quadro {f}', { f: useApp.getState().frame + 1 }), items: [...viewNames(), [4, VIEWS.qL.n] as [number, string], [5, VIEWS.sideL.n] as [number, string]].map(([i, n]) => ({ label: t(n), on: i === cur, run: () => turnTo(id, i, 'here') })) } }) },
+      { label: t('Boca neste quadro…'), icon: 'face', sep: true, off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Boca neste quadro'), items: sw(mouths, 'viseme', () => false) } }) }, ...(['R', 'L'] as const).map((q): MenuItem => ({ label: t(q === 'R' ? 'Mão direita…' : 'Mão esquerda…'), icon: 'hand', off: drawing, run: () => useApp.getState().set({ menu: { ...pos, title: t('Mão neste quadro'), items: sw(HANDS, 'hand', (o) => o.role === 'hand' + q) } }) })),
+      ...(phone ? [{ label: t('Camadas do personagem'), icon: 'layers2', sep: true, run: () => layerMenu(pos) }, { label: t('Editar no Creator Lab'), icon: 'lab', run: () => editInLab(id) }] : []),
+      { label: t('Rig avançado, quadro a quadro…'), icon: 'rig', sep: !phone, run: () => { const f = useApp.getState().frame; editInLab(id); enterPro(); useLab.setState({ frame: f }); } },
       { label: t('Recolher esta barra'), icon: 'chevU', sep: true, run: () => flip(false) } ]);
   };
   return <>{warn}<div className="labBar" role="group" aria-label={t('Personagem') + ': ' + root.name}>
-    <Angles id={id} /><IBtn icon="film" sm on={s.sheet === 'seq'} label={t('Ações e sequência')} onClick={() => s.set({ sheet: s.sheet === 'seq' ? null : 'seq', panelOpen: false })} /><IBtn icon="layers2" sm label={t('Camadas do personagem')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(), x = s.sel[0]; if (!x || x === id) return s.toast(t('Escolha primeiro uma peça: dois toques no personagem.')); s.set({ menu: { x: b.left, y: b.bottom, title: t('Camadas') + ': ' + (objOf(sh, x)?.name ?? ''), items: layerItems(x) } }); }} /><IBtn icon="lab" sm label={t('Editar no Creator Lab')} onClick={() => editInLab(id)} /><IBtn icon="more" sm label={t('Mais opções do personagem')} onClick={more} /><IBtn icon="chevU" sm className="labBarFold" label={t('Recolher barra do personagem')} onClick={() => flip(false)} />
+    <Angles id={id} />{!drawing && <button type="button" className={'labFrom' + (s.sheet === 'from' ? ' on' : '')} aria-expanded={s.sheet === 'from'} aria-label={t('Ação a partir do quadro {f}', { f: s.frame + 1 })} title={t('Ação a partir do quadro {f}', { f: s.frame + 1 })} onClick={() => (s.sheet === 'from' ? s.set({ sheet: null }) : openActionFrom())}><Ic n="play" s={15} /><span>{t('Ação')}<small>{t('do Q{f}', { f: s.frame + 1 })}</small></span></button>}
+    {!phone && <><IBtn icon="film" sm on={s.sheet === 'seq'} label={t('Ações e sequência')} onClick={seqSheet} /><IBtn icon="layers2" sm label={t('Camadas do personagem')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); layerMenu({ x: b.left, y: b.bottom }); }} /><IBtn icon="lab" sm label={t('Editar no Creator Lab')} onClick={() => editInLab(id)} /></>}<IBtn icon="more" sm label={t('Mais opções do personagem')} onClick={more} /><IBtn icon="chevU" sm className="labBarFold" label={t('Recolher barra do personagem')} onClick={() => flip(false)} />
   </div></>;
 }
 /** Muda a receita de um personagem do plano sem perder o que foi editado à mão. */
@@ -132,6 +146,6 @@ const held: { current: { speed?: number; power?: number; blend?: number } } = { 
 export function ResourceSheet() {
   const sheet = useApp((s) => s.sheet), pen = useApp((s) => s.penActive), set = useApp((s) => s.set);
   useEffect(() => { if (!sheet) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && !useApp.getState().menu) set({ sheet: null }); }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true); }, [sheet, set]);
-  if (!sheet || sheet === 'seq' || pen) return null;
+  if (!sheet || sheet === 'seq' || sheet === 'from' || pen) return null;
   return <section className="resSheet" role="region" aria-label={t(sheet === 'acervo' ? 'Acervo' : 'Elenco e movimentos')}><header><div className="labSeg">{([['acervo', 'Acervo'], ['elenco', 'Elenco e movimentos']] as const).map(([k, n]) => <button key={k} type="button" className={sheet === k ? 'on' : ''} aria-pressed={sheet === k} onClick={() => set({ sheet: k })}>{t(n)}</button>)}</div><span className="flex1" /><button type="button" className="ib sm" aria-label={t('Fechar')} onClick={() => set({ sheet: null })}><Ic n="close" s={18} /></button></header><div className="resBody">{sheet === 'acervo' ? <LibraryPanel /> : <CharsPanel />}</div></section>;
 }

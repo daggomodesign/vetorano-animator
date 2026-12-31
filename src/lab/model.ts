@@ -6,12 +6,12 @@ import { uid } from '../core/util';
 
 /** Personagens gravados até versões anteriores comparam-se com o desenho que essa versão gerava; só assim se sabe o que a pessoa mudou à mão.
  *  `old`: até à RC16. `rc17`: desenho e movimento da RC17 original (mãos, acenar, fala), antes da geração 18. */
-export const era = { old: false, rc17: false, /** até à geração 18: antes dos ombros encaixados, das barbas novas e da palma a apontar */ rc18: false };
-export function inEra<T>(old: boolean, f: () => T, rc17 = old, rc18 = rc17): T { const was = { ...era }; era.old = old; era.rc17 = old || rc17; era.rc18 = old || rc17 || rc18; try { return f(); } finally { Object.assign(era, was); } }
+export const era = { old: false, rc17: false, /** até à geração 18: antes dos ombros encaixados, das barbas novas e da palma a apontar */ rc18: false, /** até à geração 19 (RC19 e RC20): antes das mãos com alvo, das bocas contidas e da cabeça que se afasta de costas */ rc20: false };
+export function inEra<T>(old: boolean, f: () => T, rc17 = old, rc18 = rc17, rc20 = rc18): T { const was = { ...era }; era.old = old; era.rc17 = old || rc17; era.rc18 = old || rc17 || rc18; era.rc20 = era.rc18 || rc20; try { return f(); } finally { Object.assign(era, was); } }
 /** Geração atual das camadas escritas no plano. */
-export const GEN = 19;
+export const GEN = 20;
 /** Corre `f` com o desenho da geração `g` (sem valor: até à RC16). */
-export const inGen = <T,>(g: number | undefined, f: () => T): T => inEra(!(g && g >= 17), f, !(g && g >= 18), !(g && g >= 19));
+export const inGen = <T,>(g: number | undefined, f: () => T): T => inEra(!(g && g >= 17), f, !(g && g >= 18), !(g && g >= 19), !(g && g >= 20));
 export type Side = 'R' | 'L';
 export type View = 'front' | 'q' | 'side' | 'back' | 'qL' | 'sideL';
 export interface ViewDef { i: number; n: string; psi: number; flip: 1 | -1; near: Side; base: 'front' | 'q' | 'side' | 'back' }

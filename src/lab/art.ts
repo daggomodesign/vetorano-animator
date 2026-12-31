@@ -7,6 +7,7 @@ import type { Meas, Recipe, Side, Slot, Style } from './model';
 import { adjOf, era, VIEWS } from './model';
 import * as A17 from './art17';
 import { beard19, type Jaw } from './art19';
+import { MOUTHS20, mouths20 } from './art20';
 import { slack } from '../engine/flow';
 import * as C14 from './v14/art';
 import { flipX, HN, hy, limb, line, mir, oval, spl, tone, tongue, turnPath, warp, wave, type Ctx, type EyeArt, type HairDef, type Q, type Sh } from './v14/art';
@@ -163,12 +164,12 @@ export function nose(c: Ctx): Sh[] {
   if (t === 'fino') return [{ ...n, d: W(line([[-1.6, 0], [q ? 2.6 : 1.8, 0.8]])), f: 'none' }];
   return [{ ...n, d: W(q ? line([[1, -4, 1], [4.6, 2.4, 1], [-0.6, 3, 1]]) : line([[-3.2, 0.4], [0, 2.8], [3.2, 0.4]])), f: 'none' }];
 }
-export const MOUTHS = C14.MOUTHS;
+export const MOUTHS = [...C14.MOUTHS, ...MOUTHS20];
 /** As mesmas doze formas da sincronia labial, à escala do rosto UPA. */
 export function mouths(c: Ctx): Sh[][] {
   const k = 0.8 * (0.5 + 0.5 * c.m.hw / 36), S = c.b === 'side', q = c.b === 'q', f = (p: PathData) => warp(p, { w: k, h: k, x: 0, y: 0, r: 0 }), st = c.r.parts.mouth, base = C14.mouths(c).map((l) => l.map((s): Sh => ({ ...s, d: s.d && f(s.d), sub: s.sub?.map(f) })));
   if (st === 'classica' && !S) base[0] = [{ k: 'line', n: 'Boca', d: warp(line(q ? [[-6.4, -0.4], [0.4, 1.8], [6, -2.6]] : [[-7.4, -1.4], [-1, 1.8], [7.4, -2.6]]), { ...adjOf(c.r, c.v, 'mouth'), x: 0, y: 0 }), f: 'none', w: 1.15 }];
-  return base;
+  return era.rc20 ? base : mouths20(c, base, f, true);
 }
 const jawUpa = (c: Ctx): Jaw => { const h = HD(c); return { front: h.f.filter(([, y]) => y > 0.45), q: h.q.filter(([x, y]) => y > 0.58 && x > -0.7), side: h.s.filter(([x, y]) => y > 0.58 && x > -0.3), mx: c.b === 'side' ? h.sx - 0.26 : c.b === 'q' ? 0.3 : 0, my: 0.815, sx: h.sx }; };
 export function beard(c: Ctx): Sh[] {
@@ -359,6 +360,6 @@ for (const [k, l] of Object.entries(A17.PIECES17)) PIECES[k as Slot] = [...PIECE
 export const piecesOf = (s: Style): Record<Slot, [string, string][]> => (s === 'cartoon' ? { ...C14.PIECES, bag: [['nenhum', 'Nenhuma']] } : PIECES);
 export type ArtKit = Pick<typeof C14, 'headShape' | 'faceSpots' | 'ears' | 'hair' | 'eye' | 'brow' | 'nose' | 'mouths' | 'beard' | 'glasses' | 'hat' | 'extras' | 'torso' | 'skirt' | 'armArt' | 'handArt' | 'pelvis' | 'shoe' | 'seat'> & { legArt: (c: Ctx, s: Side) => ReturnType<typeof C14.legArt> & { over?: boolean } };
 const UPA = { headShape, faceSpots, ears, hair, eye, brow, nose, mouths, beard, glasses, hat, extras, torso, skirt, armArt, handArt, pelvis, shoe, seat, legArt } as unknown as ArtKit;
-const CLASSIC = { ...C14, beard: (c: Ctx) => (era.rc18 ? C14.beard(c) : beard19(c, C14.jaw14(c))), handArt: (c: Ctx, s: Side) => (era.old ? C14.handArt(c, s) : A17.handArt(c, s, true)) } as unknown as ArtKit;
+const CLASSIC = { ...C14, mouths: (c: Ctx) => (era.rc20 ? C14.mouths(c) : mouths20(c, C14.mouths(c))), beard: (c: Ctx) => (era.rc18 ? C14.beard(c) : beard19(c, C14.jaw14(c))), handArt: (c: Ctx, s: Side) => (era.old ? C14.handArt(c, s) : A17.handArt(c, s, true)) } as unknown as ArtKit;
 export const kitOf = (s: Style): ArtKit => (s === 'cartoon' ? CLASSIC : UPA);
 void (0 as unknown as Meas); void flipX;
