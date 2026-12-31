@@ -4,6 +4,7 @@
 // avança; por isso, no palco, ele fica parado no chão.
 import type { Track } from '../core/types';
 import { fitKeys } from '../engine/anim';
+import { runFoot, runHip } from '../lab/motion21';
 
 export const WALK_FRAMES = 24;
 /** Avanço por ciclo (dois passos), em unidades do personagem na escala 1. */
@@ -65,4 +66,12 @@ export function walkTracks(): Record<string, Record<string, Track>> {
     });
   }
   return out;
+}
+
+export const RUN_FRAMES = 16;
+/** Corrida com apoio curto, impulso dos dedos e fase no ar. Antes, as coxas abriam e fechavam como uma tesoura e os pés nunca assentavam à mesma altura. */
+export function runTracks(): Record<string, Record<string, Track>> {
+  const L = THIGH + SHIN, frames = Array.from({ length: RUN_FRAMES + 1 }, (_, f) => f), hip = (f: number) => { const h = runHip(f / RUN_FRAMES); return -(SOLE + L * (1 - h.low)) - h.air * L; };
+  const bones = (f: number): [number, number, number] => { const q = runFoot(f / RUN_FRAMES), a = -q.p, s = Math.sin(a * RAD), c = Math.cos(a * RAD), px = a < 0 ? HEEL : TOE, x = q.f * L + px * (1 - c) + SOLE * s, y = -(px * s + SOLE * c) - q.u * L - runHip(f / RUN_FRAMES).air * L, dy = y - hip(f), d = Math.min(Math.hypot(x, dy), L - 0.02), th = Math.atan2(-x, dy) - Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d)))), sh = Math.atan2(-Math.sin(th) * THIGH - x, dy - Math.cos(th) * THIGH); return [th / RAD, (sh - th) / RAD, a - sh / RAD]; };
+  const out: Record<string, Record<string, Track>> = { hips: { y: { k: fitKeys(hip, frames) } } }; for (const [side, shift] of [['L', 0], ['R', RUN_FRAMES / 2]] as const) (['thigh', 'shin', 'foot'] as const).forEach((b, i) => { out[b + side] = { rotation: { k: fitKeys((f) => bones(f + shift)[i], frames) } }; }); return out;
 }
