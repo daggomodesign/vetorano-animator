@@ -15,7 +15,7 @@ export const canCompress = () => typeof CompressionStream !== 'undefined' && typ
 export async function serializeProject(project: Project, assets: Record<string, Asset>, library?: LibItem[]): Promise<{ bytes: Uint8Array; compressed: boolean }> {
   // O offset pós-expressão não existe em versões antigas. Só os projetos que
   // o utilizam exigem o formato 2, para impedir abertura silenciosa incorreta.
-  let needsV2 = false, reference = false, joints = false, pins = false, sw = false, upa = false, lab17 = false;
+  let needsV2 = false, reference = false, joints = false, pins = false, sw = false, upa = false, lab17 = false, v10 = false;
   JSON.stringify({ project, library }, (key, value) => {
     if ((key === 'reference' && value === true) || (key === 'matte' && (value==='clip'||value==='alpha'))) reference = true;
     // Dobras (formato 4): uma versão antiga abriria a forma esticada e com as peças soltas.
@@ -25,11 +25,13 @@ export async function serializeProject(project: Project, assets: Record<string, 
     // Personagens do Creator Lab (formato 6): uma versão antiga mostrava os quatro ângulos uns por cima dos outros.
     if ((key === 'sw' && typeof value === 'string') || (key === 'from' && typeof value === 'number')) sw = true;
     // Personagens da RC15 (formato 7): a RC14 abriria a receita com outro desenho e outro ritmo.
-    if (key === 'lab' && value && value.v === 2) { upa = true; if (value.g >= 17) lab17 = true; } // RC17 (formato 8): tecido, camadas e ajustes por quadro que a RC16 não conhece
+    if (key === 'lab' && value && value.v === 2) { upa = true; if (value.g >= 17) lab17 = true; if (value.g >= 21) v10 = true; } // RC17 (formato 8): tecido, camadas e ajustes por quadro que a RC16 não conhece
+    // Recursos da 1.0.0 (formato 9): uma versão anterior abria o filme sem câmera, sem cenário a andar ou só com a primeira faixa de som.
+    if (value && typeof value === 'object' && (key === 'cine' || key === 'scenery' || key === 'live' || key === 'loose' || (key === 'loop' && value.w) || (key === 'sounds' && value.length > 1) || (key === 'trIn' && (value.ease || !['cut', 'fade', 'dip', 'wipe', 'slide', 'iris', 'zoom', 'flash'].includes(value.type))))) v10 = true;
     if (key === 'exprOffset' && typeof value === 'number' && value !== 0) needsV2 = true;
     return value;
   });
-  const doc: NativeDoc = { format: FORMAT, version: lab17 ? FORMAT_VERSION : upa ? 7 : sw ? 6 : pins ? 5 : joints ? 4 : reference || Object.values(project.assets).some(a => a.kind === 'font') ? 3 : needsV2 ? 2 : 1, app: 'Vetorano', exported: Date.now(), project, assets, library };
+  const doc: NativeDoc = { format: FORMAT, version: v10 ? FORMAT_VERSION : lab17 ? 8 : upa ? 7 : sw ? 6 : pins ? 5 : joints ? 4 : reference || Object.values(project.assets).some(a => a.kind === 'font') ? 3 : needsV2 ? 2 : 1, app: 'Vetorano', exported: Date.now(), project, assets, library };
   const raw = new TextEncoder().encode(JSON.stringify(doc));
   if (canCompress()) return { bytes: await pipe(raw, new CompressionStream('gzip')), compressed: true };
   return { bytes: raw, compressed: false };
