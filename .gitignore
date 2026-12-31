@@ -1,2 +1,7 @@
 node_modules/
 dist/
+
+# versões offline e pacotes da 1.0.0: entrega privada, nunca no repositório público
+entrega/*1.0.0-offline.html
+entrega/*1.0.0*.zip
+.shots/
