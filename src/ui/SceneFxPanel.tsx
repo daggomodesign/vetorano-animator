@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { isDrawSafe, useApp, useUI } from '../core/store';
+import { useEffect, useState } from 'react';
+import { useUI } from '../core/store';
 import { shotOf } from '../core/ops';
-import { flatShots, locateFlat } from '../engine/scene';
 import { autoSceneFadeItems } from '../engine/sfx';
-import type { SceneFxItem, Transition } from '../core/types';
+import type { SceneFxItem } from '../core/types';
 import { DurNum } from './DurationField';
 import { ColorField } from './ColorDock';
-import { Num, Seg } from './widgets';
+import { Seg } from './widgets';
+import { TransEditor } from './TransEditor';
 import { Ic } from './Icons';
 import { t } from '../i18n';
 import { uid } from '../core/util';
@@ -23,17 +23,13 @@ export const SCENE_FX_INFO: Record<SceneFxItem['type'], { label: string; hint: s
   vignette: { label: 'Vinheta (escurecer bordas)', hint: 'vignette' },
 };
 
-const TR_LIST: [Transition['type'], string][] = [['cut', 'Corte seco'], ['fade', 'Fusão (crossfade)'], ['dip', 'Fusão por preto'], ['wipe', 'Cortina lateral'], ['slide', 'Deslize'], ['iris', 'Íris redonda'], ['zoom', 'Zoom entre planos'], ['flash', 'Flash de transição']];
 
 export function SceneFxPanel() {
   const S = useUI(), sh = S.shot(), project = S.project!, fps = project.fps;
   const items = sh.sceneFx ?? [];
   const [fxTab, setFxTab] = useState<'fx' | 'tr'>('fx');
-  const [prevOn, setPrevOn] = useState(false);
-  const trPrev = useRef<{ raf: number; active: boolean }>({ raf: 0, active: false });
 
-  useEffect(() => () => { trPrev.current.active = false; cancelAnimationFrame(trPrev.current.raf); stopPreview(); }, []);
-  useEffect(() => { if (S.playing || S.penActive) { trPrev.current.active = false; cancelAnimationFrame(trPrev.current.raf); setPrevOn(false); } }, [S.playing, S.penActive]);
+  useEffect(() => () => stopPreview(), []);
 
   const addItem = (type: SceneFxItem['type'], place?: 'in' | 'out' | 'now', quiet = false) => {
     const d = Math.max(4, Math.round(fps)), start = place === 'in' ? 0 : place === 'out' ? Math.max(0, sh.dur - d) : Math.min(Math.max(0, sh.dur - 2), S.frame);
@@ -59,25 +55,6 @@ export function SceneFxPanel() {
     });
     S.set({ sceneFxEdit: true, playing: false }); S.setFrame(0);
     previewSpan(0, Math.min(sh.dur - 1, d + Math.round(fps * 0.4)), 0);
-  };
-
-  const previewTransition = () => {
-    stopPreview(); trPrev.current.active = false; cancelAnimationFrame(trPrev.current.raf);
-    const prevF = flatShots(project).find((x) => x.shot.id === sh.id), prev = prevF && prevF.idx > 0 ? flatShots(project)[prevF.idx - 1] : null;
-    const back = prev ? Math.min(prev.shot.dur - 6, Math.round(fps * 0.6)) : 0, span = sh.trIn.dur + Math.round(fps * 0.5);
-    const totalG = prevF ? prevF.start : 0, g0 = Math.max(0, totalG - back), g1 = Math.min(project.scenes.reduce((a, c) => a + c.shots.reduce((m, s) => m + s.dur, 0), 0) - 1, totalG + span);
-    const fl = flatShots(project), prevView = S.viewMode, t0 = performance.now(), durMs = Math.max(300, ((g1 - g0) / fps) * 1000);
-    trPrev.current.active = true; S.set({ playing: false });
-    if (prev) S.set({ viewMode: 'camera' });
-    const step = (now: number) => {
-      if (!trPrev.current.active) { setPrevOn(false); return; }
-      const u = Math.min(1, (now - t0) / durMs), g = Math.round(g0 + (g1 - g0) * u), loc = locateFlat(fl, g);
-      if (loc) useApp.getState().set({ shotId: loc.fs.shot.id, frame: loc.f });
-      if (u < 1) trPrev.current.raf = requestAnimationFrame(step);
-      else { trPrev.current.active = false; setPrevOn(false); useApp.getState().set({ viewMode: prevView }); }
-    };
-    setPrevOn(true);
-    trPrev.current.raf = requestAnimationFrame(step);
   };
 
   const editItem = (id: string, fn: (it: SceneFxItem) => void) => S.mutate('Efeito da cena', (p) => { const s = shotOf(p, S.shotId), it = (s.sceneFx ?? []).find((x) => x.id === id); if (it) fn(it); });
@@ -140,32 +117,6 @@ export function SceneFxPanel() {
       {!items.length && <p className="lbl" style={{ marginTop: 6 }}>{t('Nenhum efeito de cena neste plano. Use os botões rápidos acima — cada efeito tem duração e intensidade ajustáveis.')}</p>}
     </>}
 
-    {fxTab === 'tr' && <>
-      <p className="xformHint">{t('Transição de entrada deste plano (aparece quando a reprodução chega a ele a partir de outro plano/cena).')}</p>
-      <select className="inp" aria-label={t('Transição de entrada')} value={sh.trIn.type} onChange={(e) => S.mutate('Transição', (p) => { shotOf(p, S.shotId).trIn.type = e.target.value as Transition['type']; })}>
-        {TR_LIST.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
-      </select>
-      {sh.trIn.type !== 'cut' && <>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
-          <DurNum compact short={t('Duração')} label={t('Duração da transição')} unit="q" value={sh.trIn.dur} min={2} max={600} onCommit={(v) => S.mutate('Duração da transição', (p) => { shotOf(p, S.shotId).trIn.dur = Math.max(2, Math.round(v)); })} />
-          <span className="lbl">({(sh.trIn.dur / fps).toFixed(2)} s)</span>
-        </div>
-        {(sh.trIn.type === 'slide' || sh.trIn.type === 'flash' || sh.trIn.type === 'zoom') && <Num compact label={t('Intensidade')} value={sh.trIn.intensity ?? 1} min={0.2} max={1} step={0.05} anim={false} onChange={(v) => S.mutate('Intensidade da transição', (p) => { shotOf(p, S.shotId).trIn.intensity = v; })} />}
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-          <button type="button" className="btn sm pri" onClick={prevOn ? () => { trPrev.current.active = false; setPrevOn(false); } : previewTransition}>{prevOn ? t('Parar') : t('Pré-visualizar transição')}</button>
-        </div>
-      </>}
-      <div className="xformDiv" />
-      <div className="lbl">{t('Aplicação automática entre todas as cenas')}</div>
-      <p className="xformHint">{t('Coloca esta transição e duração na entrada do primeiro plano de cada Cena (exceto a primeira do episódio), para fundir entre cenas automaticamente.')}</p>
-      <button type="button" className="btn sm" onClick={() => {
-        S.mutate('Transição automática entre cenas', (p) => {
-          let first = true;
-          for (const sc of p.scenes) { const sh0 = sc.shots[0]; if (!sh0) continue; if (first) { first = false; continue; } sh0.trIn = { type: sh.trIn.type === 'cut' ? 'fade' : sh.trIn.type, dur: sh.trIn.dur || 12, intensity: sh.trIn.intensity }; }
-        });
-        S.toast(t('Transição aplicada entre as cenas do projeto.'), 'ok');
-      }}>{t('Aplicar esta transição entre cenas')}</button>
-      {isDrawSafe(S) && <p className="lbl" style={{ marginTop: 4 }}>{t('Dica: no modo Animação também vê a câmara e o tempo ao lado do transporte.')}</p>}
-    </>}
+    {fxTab === 'tr' && <TransEditor shotId={sh.id} />}
   </div>;
 }
