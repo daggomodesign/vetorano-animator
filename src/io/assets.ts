@@ -33,7 +33,7 @@ export function assetsOf(p: Project): Record<string, Asset> {
 export function usedAssetIds(p: Project): Set<string> {
   const s = new Set<string>();
   for (const a of Object.values(p.assets)) if (a.kind === 'font') s.add(a.id);
-  if (p.audio) s.add(p.audio.asset);
+  if (p.audio) s.add(p.audio.asset); for (const c of p.sounds ?? []) s.add(c.asset);
   for (const sc of p.scenes) for (const sh of sc.shots) for (const o of sh.objects) { if (o.d.asset) s.add(o.d.asset); if (o.d.paint?.asset) s.add(o.d.paint.asset); }
   return s;
 }
