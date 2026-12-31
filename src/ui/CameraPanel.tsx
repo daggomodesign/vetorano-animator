@@ -12,10 +12,10 @@ import type { CamIris } from '../core/types';
 
 type SubTab = 'cam' | 'iris' | 'par';
 
-export function CameraPanel() {
+export function CameraPanel({ tab: fixed }: { tab?: SubTab } = {}) {
   const S = useUI(), sh = S.shot(), project = S.project!, fps = project.fps;
-  const ev = previewShot(sh, S.frame, fps), cam = ev.cam, drawSafe = isDrawSafe(S), auto = canAutoKey(S);
-  const [tab, setTab] = useState<SubTab>('cam'), [mDur, setMDur] = useState(fps), [mInt, setMInt] = useState(0.5);
+  const ev = previewShot(sh, S.frame, fps), cam = ev.cam0 ?? ev.cam, drawSafe = isDrawSafe(S), auto = canAutoKey(S);
+  const [own, setTab] = useState<SubTab>('cam'), tab = fixed ?? own, [mDur, setMDur] = useState(fps), [mInt, setMInt] = useState(0.5);
   const gRef = useRef(false);
 
   // Simulação de parallax: desloca a câmara temporariamente (estado de sessão, nunca grava no projeto)
@@ -108,7 +108,7 @@ export function CameraPanel() {
   const irisOpen = Math.round((cam.iris ?? 1) * 100);
 
   return <div className="camPanel" data-camera-panel="">
-    <Seg value={tab} opts={[['cam', t('Câmara')], ['iris', t('Abertura (íris)')], ['par', t('Parallax')]]} onChange={setTab} />
+    {!fixed && <Seg value={tab} opts={[['cam', t('Câmara')], ['iris', t('Abertura (íris)')], ['par', t('Parallax')]]} onChange={setTab} />}
 
     {tab === 'cam' && <>
       <div className="pGrid" style={{ marginTop: 6 }}>
@@ -153,7 +153,7 @@ export function CameraPanel() {
         <button type="button" className="btn sm" onClick={() => startIrisAnim('circle', 'in')}>{t('Íris redonda: abrir')}</button>
         <button type="button" className="btn sm" onClick={() => startIrisAnim('circle', 'out')}>{t('Íris redonda: fechar')}</button>
       </div>
-      <p className="lbl" style={{ marginTop: 4 }}>{t('Duração usada nos botões acima:')} <b>{mDur} q</b> ({(mDur / fps).toFixed(2)} s) — <button type="button" className="linkLike" onClick={() => setTab('cam')}>{t('ajustar na aba Câmara')}</button></p>
+      <p className="lbl" style={{ marginTop: 4 }}>{t('Duração usada nos botões acima:')}</p><DurNum compact label={t('Duração quadros')} unit="q" value={mDur} min={1} max={2000} onCommit={(v) => setMDur(Math.max(1, Math.round(v)))} />
 
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
         <span className="lbl">{t('Formato')}</span>

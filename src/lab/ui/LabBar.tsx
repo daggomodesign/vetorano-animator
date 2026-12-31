@@ -11,7 +11,7 @@ import { PuppetFocus } from '../../ui/puppetFocus';
 import LibraryPanel from '../../ui/Library';
 import { CharsPanel } from '../../ui/Panels';
 import { tLab as t } from '../../i18n';
-import { VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
+import { GEN, VIEWS, viewByIndex, type ActionId, type Clip, type Recipe } from '../model';
 import { actionFrom, type Until } from '../from';
 import { openActionFrom } from './ActionFrom';
 import { ACTIONS, actionDef, plan } from '../motion';
@@ -58,8 +58,10 @@ export function layerItems(objId: string): MenuItem[] {
   return [...L.map(([m, n, icon]): MenuItem => ({ label: t(n), icon, hint: t('em toda a animação'), run: () => moveLayer(objId, m, false) })), ...(here ? L.map(([m, n, icon], i): MenuItem => ({ label: t(n) + ' · ' + t('só daqui em diante'), icon, sep: !i, run: () => moveLayer(objId, m, true) })) : []), { label: t('Ordem original'), icon: 'undo', sep: true, run: () => moveLayer(objId, 'reset', false) }];
 }
 export function labActionItems(rootId: string): MenuItem[] {
-  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }];
+  const S = useApp.getState(), f = S.frame, off = isDrawSafe(S); return [...ACTIONS.map((a): MenuItem => ({ label: t(a.n), icon: a.icon, hint: t(a.hint), off, run: () => applyAction(rootId, a.id, f) })), { label: t('Mais opções no Creator Lab…'), icon: 'lab', sep: true, run: () => editInLab(rootId) }, ...((objOf(S.shot(), rootId)?.d.lab?.g ?? 0) < GEN ? [{ label: t('Atualizar para a tinta da 1.0'), hint: t('traço, faces e andar novos; os seus retoques ficam'), icon: 'sparkle', run: () => renewLab(rootId) }] : [])];
 }
+/** Leva um personagem de uma versão anterior para o desenho e o movimento atuais. Só acontece quando a pessoa pede. */
+export function renewLab(rootId: string) { const S = useApp.getState(), n = objOf(S.shot(), rootId)?.name ?? ''; S.mutate('Atualizar personagem', (p) => { const sh = shotOf(p, S.shotId); place(sh, absorb(sh, rootId, p.fps), p.fps, { x: 0, y: 0, scale: 1 }, rootId); }); S.toast(t('«{n}» usa agora o desenho e o andar da 1.0.', { n }), 'ok'); }
 /** Personagem do Lab em foco: o da seleção ou, sem nada escolhido, o do plano (o último usado, se houver vários). */
 let lastRoot = '';
 export function target(sh: Shot, sel: string[]) { const r = labRootOf(sh, sel[0]); if (r) { lastRoot = r.id; return { root: r, picked: true }; } const l = sh.objects.filter((o) => o.d.lab && o.visible); return l.length ? { root: l.find((o) => o.id === lastRoot) ?? l[0], picked: false } : null; }

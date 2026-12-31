@@ -8,6 +8,8 @@ import { textHasInk } from './letters';
 import { flexJoins } from './flex';
 import { seamJoins } from './seam';
 import { flowPath } from './flow';
+import { moves, shiftOf, shifted } from './live';
+import { camAt } from './cine';
 
 export function defaultP(type: ObjType): Record<string, any> {
   const base: Record<string, any> = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, skewX: 0, px: 0, py: 0, opacity: 1 };
@@ -162,8 +164,10 @@ export function evalShot(shot: Shot, f: number, fps: number, /** o plano não va
   }
   // giro 2.5D: grupos com d.turn controlam vistas, paralaxe e ordem de desenho dos descendentes
   for (const r of byId.values()) if (r.o.d.turn) applyTurn(r);
+  // cenário: camadas em loop e elementos vivos. O deslocamento fica à parte de `p`, para arrastar uma peça nunca o gravar.
+  for (const r of byId.values()) if (!r.off && moves(r.o)) { const s = shiftOf(r.o, shot, f, fps); if (s) { if (s.op !== 1) r.p = { ...r.p, opacity: (r.p.opacity ?? 1) * s.op }; r.q = shifted(r.p, s); } }
   const place = (r: R, pm: typeof I) => {
-    if (r.off) return; r.lm = localMat(r.p); r.m = mul(pm, r.lm);
+    if (r.off) return; r.lm = localMat(r.q ?? r.p); r.m = mul(pm, r.lm);
     for (const k of r.kids) place(k, r.m);
   };
   for (const r of roots) place(r, I);
@@ -176,8 +180,8 @@ export function evalShot(shot: Shot, f: number, fps: number, /** o plano não va
   flexJoins(byId, restPaths, (t) => BENDABLE.has(t as ObjType));
   // RC8: uniões contínuas (um só contorno; só a junta estica).
   seamJoins(byId, restPaths, (t) => BENDABLE.has(t as ObjType));
-  const cam = evalProps(shot.cam, shot.tracks.camera, f, fps) as Cam;
-  return { byId, roots, cam };
+  const cam0 = evalProps(shot.cam, shot.tracks.camera, f, fps) as Cam, cam = shot.cine ? camAt(shot, cam0, f, fps) : cam0;
+  return { byId, roots, cam, cam0 };
 }
 
 const sc = (m: typeof I) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));

@@ -1,3 +1,4 @@
+import { soundsOf } from '../io/mixer';
 // Aba «Construção»: explica como o objeto/plano foi montado e o que está aplicado — sem precisar abrir painéis um a um.
 import type { ReactNode } from 'react';
 import { useApp } from '../core/store';
@@ -122,7 +123,7 @@ function ShotInfo({ shot }: { shot: Shot }) {
         <Fact k={t('Câmara')}>{cam ? t('animada ({n} propriedades)', { n: cam }) : t('fixa')}</Fact>
         <Fact k={t('Rigging')}>{shot.ik.length ? `${shot.ik.length} ${t('restrições IK')} (${shot.ik.filter((c) => c.on).length} ${t('ligadas')})` : t('sem IK')}{by.bone ? ` · ${by.bone} ${t('ossos')}` : ''}{by.ctrl ? ` · ${by.ctrl} ${t('controladores')}` : ''}</Fact>
         <Fact k={t('Transição de entrada')}>{shot.trIn.type === 'cut' ? t('corte seco') : `${shot.trIn.type} · ${shot.trIn.dur} ${t('quadros')}`}</Fact>
-        <Fact k={t('Áudio')}>{project.audio ? `${project.audio.name}${project.audio.mute ? ' (' + t('mudo') + ')' : ''}` : t('sem áudio')}</Fact>
+        <Fact k={t('Áudio')}>{soundsOf(project).length ? soundsOf(project).map((c) => c.name + (c.mute ? ` (${t('mudo')})` : '')).join(', ') : t('sem áudio')}</Fact>
         {shot.markers.length > 0 && <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{shot.markers.map((m) => <button key={m.f} className="chip" style={{ borderColor: 'var(--warn)' }} onClick={() => S.setFrame(m.f)}><Ic n="flag" s={12} />&nbsp;{m.name} · q{m.f + 1}</button>)}</div>}
         <div className="lbl" style={{ lineHeight: 1.4 }}>{t('Selecione uma camada (no palco ou na lista) para ver aqui a hierarquia, as chaves e o que foi aplicado a ela.')}</div>
       </Section>

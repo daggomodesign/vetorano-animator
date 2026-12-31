@@ -3,7 +3,12 @@ import { DurationFields } from './DurationField';
 import { AssetCachePanel } from './Layouts';
 import {InlineText} from './InlineText';
 import {askName} from './naming';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { CinePanel } from './CinePanel';
+import { SceneryPanel } from './SceneryPanel';
+import { SoundPanel } from './SoundPanel';
+import { TransEditor, transIcon, transName } from './TransEditor';
+import { setHub, useHub, type HubTab } from './hub';
 import { isDrawSafe, useUI } from '../core/store';
 import { Btn, Empty, Field, Hint, IBtn, Num, Section, Seg } from './widgets';
 import { Ic } from './Icons';
@@ -14,9 +19,10 @@ import { JointSection } from './RigBar';
 import { descendants, evalShot, flatShots, newShot } from '../engine/scene';
 import { applyMotion, applyPose, buildCharacter, CHAR_STYLES, captureMotion, FACE_POSES, motionToLib, MOTIONS, VISEMES, type MotionPreset } from '../rig/characters';
 import { lipSync, decodeAsset } from '../io/audio';
-import { assetURL, addAssetFromDataURL, fileToDataURL } from '../io/assets';
+import { assetURL } from '../io/assets';
 import { putLib } from '../io/db';
-import type { LibItem, Obj } from '../core/types';
+import type { LibItem, Obj, Project } from '../core/types';
+import { audible, soundsOf } from '../io/mixer';
 import { BUILTIN_LIBRARY, thumbSVG } from '../content/library';
 import { clone, uid } from '../core/util';
 import { applyAction } from '../lab/ui/LabBar';
@@ -25,13 +31,16 @@ import { ACTIONS } from '../lab/motion';
 import { labFace, labMouths } from '../lab/legacy';
 import { setKey } from '../engine/anim';
 
+const HUB: [HubTab, string, string][] = [['planos', 'Planos', 'film'], ['cena', 'Cenário', 'scene'], ['cam', 'Câmera', 'camera'], ['som', 'Som', 'audio']];
+/** Composição: tudo o que é do filme e não de um objeto, a um toque de distância. */
 export function ProjPanel() {
-  const S = useUI(); const project = S.project!; const fl = flatShots(project); const cur = fl.find((x) => x.shot.id === S.shotId)!;
+  const tab = useHub(); return <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}><nav className="v1Hub" aria-label={t('Composição')}>{HUB.map(([k, n, ic]) => <button key={k} type="button" data-hub={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setHub(k)}><Ic n={ic} s={17} />{t(n)}</button>)}</nav>{tab === 'planos' ? <ShotsPanel /> : tab === 'cena' ? <SceneryPanel /> : tab === 'cam' ? <CinePanel /> : <SoundPanel />}</div>;
+}
+function ShotsPanel() {
+  const [cut, setCut] = useState<string | null>(null); const S = useUI(); const project = S.project!; const fl = flatShots(project); const cur = fl.find((x) => x.shot.id === S.shotId)!;
   const ren = async (cur0: string, cb: (n: string) => void) => { const n = await askName(t('Nome'), cur0); if (n) cb(n); };
-  const aud = project.audio;
-  const importAudio = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*'; i.onchange = async () => { const f = i.files?.[0]; if (!f) return; try { const data = await fileToDataURL(f); const a = addAssetFromDataURL(f.name, 'audio', f.type || 'audio/mpeg', data); await decodeAsset(a.meta.id, data); S.mutate('Importar áudio', (p) => { p.assets[a.meta.id] = a.meta; p.audio = { asset: a.meta.id, name: f.name, offset: 0, volume: 1, mute: false }; }); S.toast(t('Áudio importado: ') + f.name, 'ok'); } catch (e: any) { S.toast(t('Não foi possível descodificar o áudio: ') + e.message, 'err'); } }; i.click(); };
   return (
-    <div style={{ overflowY: 'auto', flex: 1 }}>
+    <div>
       {S.mode === 'compose' && <div className="row" style={{ padding: 8, flexWrap: 'wrap' }}><Btn sm icon="lib" onClick={() => S.set({ sheet: 'acervo' })}>{t('Acervo: objetos, cenários e efeitos…')}</Btn><Btn sm icon="lab" onClick={() => goLab()}>Creator Lab</Btn></div>}
       <Section title={t('Cenas e planos')} open icon="scene">
         {project.scenes.map((sc) => (
@@ -39,28 +48,19 @@ export function ProjPanel() {
             <div className="row" style={{ background: 'var(--panel2)', padding: '2px 6px' }}><Ic n="scene" s={14} /><b style={{ flex: 1 }} onDoubleClick={() => ren(sc.name, (n) => S.mutate('Renomear cena', (p) => { p.scenes.find((x) => x.id === sc.id)!.name = n; }))}>{sc.name}</b>
               <IBtn icon="plus" sm label={t('Novo plano nesta cena')} onClick={() => { const sh = newShot('Plano ' + (sc.shots.length + 1), project.fps * 5, project.width, project.height); if (S.settings.autoSceneFade) sh.sceneFx = autoSceneFadeItems(project.fps, sh.dur); S.mutate('Novo plano', (p) => { p.scenes.find((x) => x.id === sc.id)!.shots.push(sh); }); S.setShot(sh.id); }} />
               <IBtn icon="trash" sm label={t('Apagar cena')} disabled={project.scenes.length < 2} onClick={() => { if (confirm(t('Apagar a cena «{n}» e todos os seus planos?', { n: sc.name }))) { S.mutate('Apagar cena', (p) => { p.scenes = p.scenes.filter((x) => x.id !== sc.id); }); if (sc.shots.some((x) => x.id === S.shotId)) S.setShot(fl.find((x) => x.scene !== sc)!.shot.id); } }} /></div>
-            {sc.shots.map((sh, i) => (
-              <div key={sh.id} className={`row ${sh.id === S.shotId ? 'row-sel' : ''}`} style={{ padding: '3px 6px', gap: 3 }} onClick={() => S.setShot(sh.id)} onDoubleClick={() => ren(sh.name, (n) => S.mutate('Renomear plano', (p) => { shotOf(p, sh.id).name = n; }))}>
+            {sc.shots.map((sh, i) => { const gi = fl.findIndex((x) => x.shot.id === sh.id); return (<Fragment key={sh.id}>
+              {gi > 0 && <><button type="button" className="v1Cut" data-cut={sh.id} aria-expanded={cut === sh.id} aria-label={t('Transição para «{n}»', { n: sh.name })} onClick={() => setCut(cut === sh.id ? null : sh.id)}><i dangerouslySetInnerHTML={{ __html: transIcon(sh.trIn) }} /><span>{t('Transição')}: <b>{transName(sh.trIn, project.fps)}</b></span></button>{cut === sh.id && <div className="v1CutBox"><TransEditor shotId={sh.id} /></div>}</>}
+              <div className={`row ${sh.id === S.shotId ? 'row-sel' : ''}`} style={{ padding: '3px 6px', gap: 3 }} onClick={() => S.setShot(sh.id)} onDoubleClick={() => ren(sh.name, (n) => S.mutate('Renomear plano', (p) => { shotOf(p, sh.id).name = n; }))}>
                 <Ic n="film" s={14} /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sh.name}</span><span className="lbl">{(sh.dur / project.fps).toFixed(1)}s</span>
                 <IBtn icon="up" sm label={t('Mover para cima')} disabled={i === 0} onClick={(e) => { e.stopPropagation(); S.mutate('Reordenar planos', (p) => { const a = p.scenes.find((x) => x.id === sc.id)!.shots; [a[i - 1], a[i]] = [a[i], a[i - 1]]; }); }} />
                 <IBtn icon="down" sm label={t('Mover para baixo')} disabled={i === sc.shots.length - 1} onClick={(e) => { e.stopPropagation(); S.mutate('Reordenar planos', (p) => { const a = p.scenes.find((x) => x.id === sc.id)!.shots; [a[i + 1], a[i]] = [a[i], a[i + 1]]; }); }} />
                 <IBtn icon="dup" sm label={t('Duplicar plano')} onClick={(e) => { e.stopPropagation(); const c = clone(sh); c.id = uid('s'); c.name += ' (cópia)'; const idmap = new Map<string, string>(); c.objects.forEach((o: Obj) => idmap.set(o.id, uid())); c.objects.forEach((o: Obj) => { o.id = idmap.get(o.id)!; if (o.parent) o.parent = idmap.get(o.parent) ?? null; if (o.d.follow) o.d.follow = idmap.get(o.d.follow) ?? o.d.follow; if (o.d.text?.onPath) o.d.text.onPath = idmap.get(o.d.text.onPath) ?? ''; }); const nt: any = {}; for (const [k, v] of Object.entries(sh.tracks)) nt[k === 'camera' ? k : idmap.get(k) ?? k] = clone(v); c.tracks = nt; c.ik = c.ik.map((q: any) => ({ ...q, id: uid('ik'), upper: idmap.get(q.upper), lower: idmap.get(q.lower), target: idmap.get(q.target) })); S.mutate('Duplicar plano', (p) => { p.scenes.find((x) => x.id === sc.id)!.shots.splice(i + 1, 0, c); }); }} />
                 <IBtn icon="trash" sm label={t('Apagar plano')} disabled={fl.length < 2} onClick={(e) => { e.stopPropagation(); if (!confirm(t('Apagar o plano «{n}»?', { n: sh.name }))) return; const other = fl.find((x) => x.shot.id !== sh.id)!.shot.id; S.mutate('Apagar plano', (p) => { const sc2 = p.scenes.find((x) => x.id === sc.id)!; sc2.shots = sc2.shots.filter((x) => x.id !== sh.id); if (!sc2.shots.length && p.scenes.length > 1) p.scenes = p.scenes.filter((x) => x !== sc2); }); if (sh.id === S.shotId) S.setShot(other); }} />
-              </div>
-            ))}
+              </div></Fragment>); })}
           </div>
         ))}
         <Btn sm icon="plus" onClick={() => { const sh = newShot('Plano 1', project.fps * 5, project.width, project.height); if (S.settings.autoSceneFade) sh.sceneFx = autoSceneFadeItems(project.fps, sh.dur); S.mutate('Nova cena', (p) => { p.scenes.push({ id: uid('sc'), name: 'Cena ' + (p.scenes.length + 1), shots: [sh] }); }); S.setShot(sh.id); }}>{t('Nova cena')}</Btn>
-        <div className="lbl">{t('Plano {a} de {b} · início global no quadro {c}', { a: cur.idx + 1, b: fl.length, c: cur.start })}</div><div className="row" style={{ gap: 4, flexWrap: 'wrap' }}><Btn sm icon="camera" onClick={() => S.set({ panel: 'props', panelOpen: true })}>{t('Câmara, abertura e parallax')}</Btn><Btn sm icon="sparkle" onClick={() => S.set({ panel: 'props', panelOpen: true })}>{t('Efeitos da cena')}</Btn></div>
-      </Section>
-      <Section title={t('Áudio (faixa única)')} open={!!aud} icon="audio">
-        {!aud ? <><Btn icon="import" onClick={importAudio}>{t('Importar áudio…')}</Btn><Hint>{t('Aceita os formatos que o navegador descodifica (MP3, WAV, OGG, AAC…). O áudio fica guardado no projeto.')}</Hint></> : <>
-          <div className="row"><Ic n="audio" s={16} /><span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{aud.name}</span><IBtn icon="trash" sm label={t('Remover áudio')} onClick={() => S.mutate('Remover áudio', (p) => { p.audio = null; })} /></div>
-          <Num label={t('Posição (q)')} anim={false} dec={0} value={aud.offset} onChange={(v) => S.mutate('Posição do áudio', (p) => { p.audio!.offset = Math.round(v); })} />
-          <Num label={t('Volume')} anim={false} value={aud.volume} step={0.05} min={0} max={2} onChange={(v) => S.mutate('Volume do áudio', (p) => { p.audio!.volume = v; })} />
-          <label className="row lbl"><input type="checkbox" checked={aud.mute} onChange={(e) => S.mutate('Silenciar', (p) => { p.audio!.mute = e.target.checked; })} />{t('Silenciar')}</label>
-          <Btn sm onClick={importAudio}>{t('Substituir…')}</Btn>
-        </>}
+        <div className="lbl">{t('Plano {a} de {b} · início global no quadro {c}', { a: cur.idx + 1, b: fl.length, c: cur.start })}</div>
       </Section>
       <Section title={t('Cores do projeto')} icon="props">
         <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{project.palette.map((c) => <button key={c} title={t('Tocar para usar como preenchimento; pressão longa remove')} onClick={() => S.set({ toolOpts: { ...S.toolOpts, fill: c, fillOn: true } })} onContextMenu={(e) => { e.preventDefault(); S.mutate('Remover cor', (p) => { p.palette = p.palette.filter((x) => x !== c); }); }} style={{ width: 28, height: 28, background: c, border: '1px solid var(--line)', borderRadius: 3 }} />)}</div>
@@ -78,6 +78,8 @@ export function ProjPanel() {
   );
 }
 
+/** Faixa que serve de voz ao plano: a que está em «só esta», a que tem nome de fala, ou a primeira que o cobre. */
+function voiceOf(p: Project, shotId: string): { asset: string; offset: number } | null { const at = flatShots(p).find((x) => x.shot.id === shotId), l = audible(soundsOf(p)); if (!at || !l.length) return null; const over = l.filter((c) => c.start < at.end && (c.dur === null || c.start + c.dur * p.fps > at.start)), c = over.find((q) => /voz|fala|voice|vocal|di[aá]logo/i.test(q.name)) ?? over[0] ?? l[0]; return { asset: c.asset, offset: Math.round(c.start - c.in * p.fps) }; }
 export function charRootOf(shot: any, id: string | undefined): Obj | null {
   let o = id ? objOf(shot, id) : null;
   while (o) { if (o.d.character) return o; o = o.parent ? objOf(shot, o.parent) : null; }
@@ -135,7 +137,7 @@ export function CharsPanel() {
   const at = (): [number, number] => [S.view.x, S.view.y + 140];
   const addChar = (i: number) => { const b = buildCharacter({ ...CHAR_STYLES[i], scale: 1.1 }); let ids: string[] = []; S.mutate('Inserir personagem', (p) => { ids = instantiate(shotOf(p, S.shotId), { id: 'x', kind: 'character', name: '', objects: b.objects, tracks: b.tracks, ik: b.ik, ext: [0, 0, 0, 0], license: '' }, at(), S.focus); }); S.set({ sel: ids }); };
   const lip = async () => {
-    if (!face) return S.toast(t('Selecione um personagem com rosto.'), 'err'); const aud = project.audio; if (!aud) return S.toast(t('Importe áudio no painel Projeto primeiro.'), 'err');
+    if (!face) return S.toast(t('Selecione um personagem com rosto.'), 'err'); const aud = voiceOf(project, S.shotId); if (!aud) return S.toast(t('Importe áudio no painel Projeto primeiro.'), 'err');
     try {
       const buf = await decodeAsset(aud.asset, assetURL(aud.asset)!); const fl = flatShots(project), cur = fl.find((x) => x.shot.id === S.shotId)!, start = aud.offset - cur.start;
       const f0 = Math.max(0, -start), keys = lipSync({ sampleRate: buf.sampleRate, getChannelData: (c: number) => buf.getChannelData(c) }, project.fps, 0, Math.floor(buf.duration * project.fps)).map((k) => ({ ...k, f: k.f + start })).filter((k) => k.f >= 0 && k.f < shot.dur);

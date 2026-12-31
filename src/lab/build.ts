@@ -6,6 +6,7 @@ import type { Edits, Meas, Recipe, Side, Slot, View } from './model';
 import { adjOf, era, measure, VIEWS, viewsOf } from './model';
 import { alias, bag17 } from './art17';
 import * as A from './art';
+import { refine21 } from './art21';
 import { project, REST, SIDES } from './motion';
 import * as M14 from './v14/motion';
 
@@ -94,7 +95,7 @@ export function build(r: Recipe, views: View[] = viewsOf(r), v14 = false): Obj[]
       if (!back) { const x = (b === 'side' ? -0.5 : b === 'q' ? -0.7 : 0.78) * mm.hw, y = A.hy(mm, -0.02), g = add('group', K('fx'), 'Sinal de raiva', { x, y, opacity: 0, scaleX: 0.55, scaleY: 0.55 }, {}, h, 'fx'); shape(g, { k: 'vein', n: 'Sinal de raiva', d: A.line([[-9, -4], [-4, -4], [-4, -9]]), sub: [A.line([[4, -9], [4, -4], [9, -4]]), A.line([[9, 4], [4, 4], [4, 9]]), A.line([[-4, 9], [-4, 4], [-9, 4]])], f: 'none', s: '#d8322a', w: 1.35 }, 'extra', 'fx.vein'); }
     }
   }
-  return applyLayers(out, r.ed);
+  return applyLayers(era.g20 || v14 ? out : refine21(out, r, idOf), r.ed);
 }
 
 /** Aplica as edições guardadas (pontos, cores, posições) por cima do desenho gerado. */

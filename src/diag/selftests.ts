@@ -25,6 +25,7 @@ import { JUNTAS } from './juntas-tests';
 import { RC11 } from './rc11-tests';
 import { RC18 } from './rc18-tests';
 import { GEN20 } from './gen20-tests';
+import { V100 } from './v100-tests';
 
 export interface TestResult { name: string; ok: boolean; ms: number; msg: string; skipped?: boolean }
 interface T { name: string; browser?: boolean; fn: () => any | Promise<any> }
@@ -58,7 +59,7 @@ const expectWorldShift = (shot: Shot, map: Map<string, string>, frames: number[]
 };
 
 export const TESTS: T[] = [
-  ...DOBRAS, ...JUNTAS, ...RC11, ...RC18, ...GEN20,
+  ...DOBRAS, ...JUNTAS, ...RC11, ...RC18, ...GEN20, ...V100,
   { name: 'Agrupar preserva todos os irmãos, a ordem visual e as subcamadas', fn: () => {
     const sh = newShot(), face = newObj('group'), eye = newObj('ellipse'), light = newObj('ellipse'), iris = newObj('ellipse');
     const before = [eye, iris, light];

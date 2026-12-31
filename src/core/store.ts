@@ -217,7 +217,7 @@ export const useApp = create<S & A>()((set, get) => ({
     clearPreviewCache();
     const s0 = get();
     s0.setSettings({ autoKey: false, xform: { ...s0.settings.xform, keyId: '' } });
-    set({ ...freshSession(), settings: { ...get().settings, autoKey: false }, project: p, screen: 'studio', ...shotCursor(first?.id??''), panelOpen:docked(), playScope:p.meta?.template==='ponto'?'all':'shot', dirty: false, view: { x: p.width / 2, y: p.height / 2, zoom: 0.5, rot: 0 }, lastSaved: Date.now() });
+    set({ ...freshSession(), settings: { ...get().settings, autoKey: false }, project: p, screen: 'studio', ...shotCursor(first?.id??''), panelOpen:docked(), playScope:p.meta?.template==='ponto'||p.meta?.template==='passeio'?'all':'shot', dirty: false, view: { x: p.width / 2, y: p.height / 2, zoom: 0.5, rot: 0 }, lastSaved: Date.now() });
   },
   closeProject: async () => {
     if(get().penActive)return get().toast('Conclua ou cancele o caminho antes de sair.');
@@ -286,8 +286,8 @@ useApp.subscribe((s, was) => {
 const listen = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; }, snapshot = () => calm;
 /** Estado para painéis e barras. Não traz a vista em dia: quem a usa lê `useApp((s) => s.view)`. */
 export const useUI = () => useSyncExternalStore(listen, snapshot, snapshot);
-/** Reprodução leve: o palco troca os quadros por fora do React (ver Canvas). Fora disso, na vista da câmara e com efeitos de cena, desenha-se como sempre. */
-export const lightPlay = (s: S) => { if (!s.playing || s.review || s.viewMode !== 'edit' || s.sceneFxEdit || !s.project) return false; const sh = shotOf(s.project, s.shotId) as any; return !sh?.sceneFx && !sh?.camIris; };
+/** Reprodução leve: o palco troca os quadros por fora do React em todas as vistas (ver Canvas e frameDom). A vista da câmara e os efeitos de cena refaziam o editor inteiro a cada quadro. */
+export const lightPlay = (s: S) => s.playing && !!s.project && s.screen === 'studio';
 let heldFrame = 0, heldShot = '';
 const stageFrame = (s: S) => { if (!lightPlay(s) || heldShot !== s.shotId) { heldFrame = s.frame; heldShot = s.shotId; } return heldFrame; };
 /** Só o que o palco desenha: avisos, gravação e histórico não o voltam a desenhar. */

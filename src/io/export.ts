@@ -3,6 +3,7 @@ import { gifFrame, gifHeader } from './gif';
 import { trimPreroll, UnsupportedPreroll } from './mp4';
 import { fontStyles } from '../engine/fonts';
 import { withDuration } from './webm';
+import { encodeExact, planEncode, type EncodePlan } from './encode';
 // Exportadores: sequência PNG (ZIP + manifesto + WAV + scripts FFmpeg), vídeo (MediaRecorder), WebP animado, SVG animado, nativo.
 import type { Project, Shot } from '../core/types';
 import { esc, sleep, timecode } from '../core/util';
@@ -10,7 +11,8 @@ import { matteSource, mattePath, frameSVG, camMat, contentSVG, skinD, svgWrap, t
 import { evalShot, flatShots, totalFrames } from '../engine/scene';
 import { assetURL, assetsOf } from './assets';
 import { ZipWriter } from './zip';
-import { decodeAsset, encodeWav, mixRange, wavInfo, Player, getCtx } from './audio';
+import { encodeWav, wavInfo, getCtx } from './audio';
+import { audible, loadSounds, mixDown, soundsOf } from './mixer';
 import { serializeProject } from './native';
 
 export type Scope = 'shot' | 'scene' | 'all';
@@ -44,15 +46,13 @@ const srcFrame = (cfg: ExportCfg, p: Project, k: number) => cfg.g0 + Math.min(cf
 export const nOut = (cfg: ExportCfg, p: Project) => Math.max(1, Math.round(((cfg.g1 - cfg.g0) / p.fps) * cfg.fps));
 const renderOpts = (cfg: ExportCfg) => ({ exporting:true, quality: 'full' as const, assets: assetURL, transitions: cfg.transitions });
 
-async function audioWav(p: Project, cfg: ExportCfg): Promise<{ bytes: Uint8Array; info: ReturnType<typeof wavInfo> } | null> {
-  if (!cfg.audio || !p.audio || p.audio.mute) return null;
-  const a = assetURL(p.audio.asset);
-  if (!a) throw new Error('O ficheiro de áudio do projeto não está disponível.');
-  const buf = await decodeAsset(p.audio.asset, a);
-  const { chs, sr } = mixRange(buf, p.audio.offset / p.fps, p.audio.volume, cfg.g0 / p.fps, (cfg.g1 - cfg.g0) / p.fps);
-  const bytes = encodeWav(chs, sr);
-  return { bytes, info: wavInfo(bytes) };
+export const hasSound = (p: Project) => audible(soundsOf(p)).length > 0;
+/** Mistura de todas as faixas no intervalo exportado, já alinhada ao primeiro quadro. */
+export async function mixFor(p: Project, cfg: Pick<ExportCfg, 'g0' | 'g1' | 'audio'>, sr = 48000): Promise<Float32Array[] | null> {
+  const list = audible(soundsOf(p)); if (!cfg.audio || !list.length) return null; const { bufs, failed } = await loadSounds(p, list); if (failed.length) throw new Error('O ficheiro de áudio do projeto não está disponível: ' + failed.join(', '));
+  return mixDown(list, bufs, p.fps, cfg.g0 / p.fps, (cfg.g1 - cfg.g0) / p.fps, sr);
 }
+async function audioWav(p: Project, cfg: ExportCfg): Promise<{ bytes: Uint8Array; info: ReturnType<typeof wavInfo> } | null> { const m = await mixFor(p, cfg); if (!m) return null; const bytes = encodeWav(m, 48000); return { bytes, info: wavInfo(bytes) }; }
 
 export function manifest(p: Project, cfg: ExportCfg, w: number, h: number, n: number, audio: any) {
   return {
@@ -136,7 +136,16 @@ export const pickMime = (kind: 'mp4' | 'webm', audio: boolean) => {
   const l = videoMimes().filter((m) => m.kind === kind && m.ok);
   return (audio ? l.find((m) => /mp4a|opus/.test(m.mime)) : l.find((m) => !/mp4a|opus/.test(m.mime))) ?? l[0] ?? null;
 };
+const bitsOf = (w: number, h: number, cfg: ExportCfg) => Math.round(w * h * cfg.fps * { low: 0.06, med: 0.1, high: 0.18 }[cfg.quality]);
+/** Há codificação exata neste navegador? Sem ela, resta o gravador em tempo real. */
+export async function exactPlan(p: Project, cfg: ExportCfg, kind: 'mp4' | 'webm') { const { w, h } = outSize(p, cfg.height); return planEncode(kind, w, h, cfg.fps, bitsOf(w, h, cfg), cfg.audio && hasSound(p)).catch(() => null); }
+async function exportExact(p: Project, cfg: ExportCfg, kind: 'mp4' | 'webm', plan: EncodePlan, prog: Progress, sig?: AbortSignal) {
+  await document.fonts?.ready; const { w, h } = outSize(p, cfg.height), n = nOut(cfg, p), cv = mkCanvas(w, h), mix = await mixFor(p, cfg), t0 = performance.now();
+  const blob = await encodeExact(kind, plan, cv, n, cfg.fps, async (k) => { if (sig?.aborted) throw new Cancelled(); await svgToCanvas(frameSVG(p, srcFrame(cfg, p, k), { ...renderOpts(cfg), outW: w, outH: h }), cv, w, h); }, mix, (k) => prog(k + 1, n, `Quadro ${k + 1}/${n}`), () => !!sig?.aborted).catch((e) => { throw sig?.aborted ? new Cancelled() : e; });
+  return { blob, name: `${safeName(p.name)}_${safeName(cfg.label)}_${h}p.${kind}`, skipped: 0, details: [`${kind.toUpperCase()} ${w}×${h} @ ${cfg.fps} fps (${plan.v.codec}${plan.sound ? ' + ' + plan.sound.toUpperCase() : ''})`, `Codificação exata: ${n} de ${n} quadros, nenhum omitido (${((performance.now() - t0) / 1000).toFixed(1)} s)`, mix ? `áudio incluído: ${audible(soundsOf(p)).length} faixa(s)` : 'sem áudio', ...(kind === 'mp4' && plan.sound === 'opus' ? ['Este navegador não codifica AAC: o som ficou em Opus, que alguns leitores antigos não tocam.'] : [])] };
+}
 export async function exportVideo(p: Project, cfg: ExportCfg, kind: 'mp4' | 'webm', prog: Progress, sig?: AbortSignal) {
+  const plan = await exactPlan(p, cfg, kind); if (plan) { try { return await exportExact(p, cfg, kind, plan, prog, sig); } catch (e) { if (e instanceof Cancelled || !pickMime(kind, cfg.audio && hasSound(p))) throw e; console.warn('Codificação exata falhou; a usar o gravador.', e); } }
   if (kind==='mp4') {
     try { return await recordVideo(p,cfg,kind,prog,sig,true); }
     catch(e) {
@@ -151,20 +160,15 @@ export async function exportVideo(p: Project, cfg: ExportCfg, kind: 'mp4' | 'web
 async function recordVideo(p: Project,cfg: ExportCfg,kind:'mp4'|'webm',prog:Progress,sig:AbortSignal|undefined,warm:boolean) {
   if (typeof document !== 'undefined') await document.fonts?.ready;
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) throw new Error('MediaRecorder/captureStream indisponível.');
-  const wantAudio = cfg.audio && !!p.audio && !p.audio.mute;
+  const mix = await mixFor(p, cfg), wantAudio = !!mix;
   const mt = pickMime(kind, wantAudio);
   if (!mt) throw new Error(kind === 'mp4' ? 'Este navegador não consegue gravar MP4 (H.264).' : 'Este navegador não consegue gravar WebM.');
   const { w, h } = outSize(p, cfg.height), n = nOut(cfg, p);
   const cv = mkCanvas(w, h);
   const stream = cv.captureStream(cfg.fps);
-  const player = new Player();
-  let dest: MediaStreamAudioDestinationNode | null = null;
-  let audioBuf: AudioBuffer | null = null;
-  if (wantAudio) {
-    const c = getCtx();
-    const a = assetURL(p.audio!.asset);
-    if (c && a) { audioBuf = await decodeAsset(p.audio!.asset, a); dest = c.createMediaStreamDestination(); dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t)); }
-  }
+  let dest: MediaStreamAudioDestinationNode | null = null, src: AudioBufferSourceNode | null = null; const ac = wantAudio ? getCtx() : null;
+  if (mix && ac) { if (ac.state !== 'running') await ac.resume().catch(() => {}); const b = ac.createBuffer(2, mix[0].length, 48000); mix.forEach((d, i) => b.copyToChannel(d as Float32Array<ArrayBuffer>, i)); dest = ac.createMediaStreamDestination(); dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t)); src = ac.createBufferSource(); src.buffer = b; src.connect(dest); }
+  const hush = () => { try { src?.stop(); } catch { /* ainda não tinha começado */ } src?.disconnect(); };
   const px = w * h, vbps = Math.round(px * cfg.fps * { low: 0.06, med: 0.1, high: 0.18 }[cfg.quality]);
   const rec = new MediaRecorder(stream, { mimeType: mt.mime, videoBitsPerSecond: vbps, ...(warm ? {videoKeyFrameIntervalDuration:320} : {}) });
   const chunks: Blob[] = [];
@@ -190,13 +194,13 @@ async function recordVideo(p: Project,cfg: ExportCfg,kind:'mp4'|'webm',prog:Prog
       const init = await chunks[0].slice(0,4096).text();
       if (!init.includes('moov') || init.includes('moof') || chunks[0].size>4096) throw new UnsupportedPreroll();
     }
-  const t0 = performance.now();
-  if (audioBuf && dest) player.start(audioBuf, p.audio!.offset / p.fps - cfg.g0 / p.fps, 0, p.audio!.volume, dest);
+  // Imagem e som pelo mesmo relógio: com dois, um filme comprido acabava com o som adiantado.
+  const byAudio = !!src && ac!.state === 'running', a0 = byAudio ? ac!.currentTime + 0.02 : 0, t0 = performance.now(), clock = () => (byAudio ? Math.max(0, ac!.currentTime - a0) : (performance.now() - t0) / 1000); src?.start(byAudio ? a0 : 0);
   let last = warm ? 0 : -1, skipped = 0, drawn = warm ? 1 : 0;
   if(warm) prog(1,n,`Gravação em tempo real: 1/${n}`);
     while (true) {
       if (sig?.aborted) throw new Cancelled();
-      const k = Math.floor(((performance.now() - t0) / 1000) * cfg.fps);
+      const k = Math.floor(clock() * cfg.fps);
       if (k >= n) break;
       if (k !== last) {
         if (k > last + 1 && last >= 0) skipped += k - last - 1;
@@ -208,7 +212,7 @@ async function recordVideo(p: Project,cfg: ExportCfg,kind:'mp4'|'webm',prog:Prog
       await sleep(4);
     }
     await sleep(1000 / cfg.fps + 80);
-    player.stop();
+    hush();
     if (rec.state !== 'inactive') rec.stop();
     await Promise.race([stopped, errP]);
 
@@ -218,7 +222,7 @@ async function recordVideo(p: Project,cfg: ExportCfg,kind:'mp4'|'webm',prog:Prog
   if (skipped > 0) details.push(`AVISO: o dispositivo não renderizou em tempo real; ${skipped} quadros foram omitidos. Use a Sequência PNG para uma saída exata ou reduza a resolução/FPS.`);
   details.push('O gravador do navegador também pode omitir quadros já desenhados. Para garantir cada quadro, escolha Sequência PNG.');
   return { blob, name: `${safeName(p.name)}_${safeName(cfg.label)}_${h}p.${kind}`, details, skipped };
-  } catch (e) { player.stop(); if (rec.state !== 'inactive') rec.stop(); throw e; }
+  } catch (e) { hush(); if (rec.state !== 'inactive') rec.stop(); throw e; }
   finally { silence?.stop(); silence?.disconnect(); stream.getTracks().forEach((t) => t.stop()); }
 }
 
@@ -294,7 +298,7 @@ export function buildAnimatedSVG(p: Project, shot: Shot, step = 1): { svg: strin
   let count = 0;
   const varies = (arr: any[]) => arr.some((v) => JSON.stringify(v) !== JSON.stringify(arr[0]));
   for (const o of shot.objects) {
-    const rs = evs.map((e) => e.byId.get(o.id)!.p), d: any = {};
+    const rs = evs.map((e) => { const r = e.byId.get(o.id)!; return r.q ?? r.p; }), d: any = {};
     const tr = (type: string, vals: string[]) => `<animateTransform attributeName="transform" type="${type}" values="${vals.join(';')}" ${attrs}/>`;
     if (varies(rs.map((p2) => [p2.x, p2.y]))) { d.pos = tr('translate', rs.map((p2) => `${+p2.x.toFixed(2)} ${+p2.y.toFixed(2)}`)); count++; }
     if (varies(rs.map((p2) => p2.rotation))) { d.rot = tr('rotate', rs.map((p2) => `${+p2.rotation.toFixed(2)}`)); count++; }
@@ -315,7 +319,7 @@ export function buildAnimatedSVG(p: Project, shot: Shot, step = 1): { svg: strin
     if (o.type === 'path' && !d.shape && (o.d.flow || shot.tracks[o.id]?.shape)) { // tecido que segue as pernas e formas editadas quadro a quadro
       const shapes = evs.map((e) => { const p = e.byId.get(o.id)!.p; return pathD(p.shape ?? o.d.path) + ((p.sub ?? o.d.sub) || []).map(pathD).join(''); }); if (varies(shapes)) { d.shape = `<animate attributeName="d" values="${shapes.join(';')}" ${attrs.replace('linear', 'discrete')}/>`; count++; }
     }
-    if (o.type === 'text' && !o.d.text?.onPath && (shot.tracks[o.id]?.reveal || shot.tracks[o.id]?.phase)) { const g = textFrames(o, evs, attrs); if (g) { d.frames = g; count++; } }
+    if (o.type === 'text' && !o.d.text?.onPath && (shot.tracks[o.id]?.reveal || shot.tracks[o.id]?.phase || shot.tracks[o.id]?.gone || shot.tracks[o.id]?.typed)) { const g = textFrames(o, evs, attrs); if (g) { d.frames = g; count++; } }
     if (Object.keys(d).length) smil.set(o.id, d);
   }
   const unsupported: string[] = [];
@@ -323,9 +327,11 @@ export function buildAnimatedSVG(p: Project, shot: Shot, step = 1): { svg: strin
   const unseen = (id: string) => evs.every((e) => { for (let r = e.byId.get(id); r; r = r.o.parent ? e.byId.get(r.o.parent) : undefined) if (r.off) return true; return false; });
   for (const o of shot.objects) for (const [prop, t] of Object.entries(shot.tracks[o.id] || {})) {
     if (prop === 'z' && t.k.length > 1 && unseen(o.id)) continue;
-    if (!ANIMATED.has(prop) && o.d.sw !== prop && !((prop === 'reveal' || prop === 'phase') && smil.get(o.id)?.frames) && t.k.length > 1) unsupported.push(`${o.name}.${prop}`);
+    if (!ANIMATED.has(prop) && o.d.sw !== prop && !((prop === 'reveal' || prop === 'phase' || prop === 'gone' || prop === 'typed') && smil.get(o.id)?.frames) && t.k.length > 1) unsupported.push(`${o.name}.${prop}`);
     if (o.d.paint && o.d.paint.k !== 'solid' && (prop === 'fill' || prop === 'fill2') && t.k.length > 1) unsupported.push(`${o.name}.${prop} (gradiente/padrão)`);
   }
+  // O que o SVG animado não sabe levar fica dito no relatório, em vez de desaparecer em silêncio.
+  if (shot.cine?.on !== false && shot.cine?.looks.some((l) => !l.off && l.a > 0)) unsupported.push('linguagem visual da câmera'); if (shot.sceneFx?.length || shot.camIris?.enabled) unsupported.push('efeitos da cena e íris'); if (varies(evs.map((e) => [e.cam.x, e.cam.y])) && shot.objects.some((o) => !o.parent && typeof o.d.parallax === 'number' && o.d.parallax !== 1)) unsupported.push('profundidade das camadas');
   const cams = evs.map((e) => e.cam), camAnim = (type: string, vals: string[]) => `<animateTransform attributeName="transform" type="${type}" values="${vals.join(';')}" ${attrs}/>`;
   const c0 = cams[0];
   const camG = [

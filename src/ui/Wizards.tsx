@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { PRESETS, TEMPLATES, blankProject } from '../content/projects';
 import { createFromTemplate, persistNew } from './Manager';
 import { bytesFmt, download, uid } from '../core/util';
-import { Cancelled, exportGIF, exportNative, exportPNGZip, exportStillPNG, exportStillSVG, exportSvgAnimated, exportVideo, exportWebP, nOut, outSize, pickMime, safeName, scopeRange, smilSupport, verifyBlob, videoMimes, webpSupported, type ExportCfg, type Scope } from '../io/export';
+import { Cancelled, exactPlan, hasSound, exportGIF, exportNative, exportPNGZip, exportStillPNG, exportStillSVG, exportSvgAnimated, exportVideo, exportWebP, nOut, outSize, pickMime, safeName, scopeRange, smilSupport, verifyBlob, videoMimes, webpSupported, type ExportCfg, type Scope } from '../io/export';
 import { flatShots, totalFrames, newObj } from '../engine/scene';
 import { parseProject } from '../io/native';
 import { importSVG } from '../io/svgimport';
@@ -54,14 +54,15 @@ export function NewProjectWizard({ onClose, arg }: { onClose: () => void; arg?: 
 type Fmt = 'gif' | 'mp4' | 'webm' | 'webp' | 'png1' | 'png' | 'svg1' | 'svg' | 'svgdata' | 'native';
 export function ExportWizard({ onClose }: { onClose: () => void }) {
   const S = useUI(); const p = S.project!; const [step, setStep] = useState(0);
-  const [scope, setScope] = useState<Scope>('shot'); const [fmt, setFmt] = useState<Fmt>('png'); const [height, setHeight] = useState<ExportCfg['height']>(480); const [fps, setFps] = useState([12,15,24,25,30,48,60].includes(p.fps)?p.fps:24); const [quality, setQuality] = useState<'low' | 'med' | 'high'>('med'); const [audio, setAudio] = useState(!!p.audio); const [trans, setTrans] = useState(true); const [svgStep, setSvgStep] = useState(2);
+  const [scope, setScope] = useState<Scope>('shot'); const [fmt, setFmt] = useState<Fmt>('png'); const [height, setHeight] = useState<ExportCfg['height']>(480); const [fps, setFps] = useState([12,15,24,25,30,48,60].includes(p.fps)?p.fps:24); const [quality, setQuality] = useState<'low' | 'med' | 'high'>('med'); const [audio, setAudio] = useState(hasSound(p)); const [trans, setTrans] = useState(true); const [svgStep, setSvgStep] = useState(2);
   const [prog, setProg] = useState({ d: 0, n: 1, msg: '' }); const [res, setRes] = useState<any>(null); const [err, setErr] = useState(''); const abort = useRef<AbortController | null>(null);
-  const mp4 = !!pickMime('mp4', false), webm = !!pickMime('webm', false), webp = webpSupported();
+  const [exact, setExact] = useState<{ mp4: boolean; webm: boolean }>({ mp4: false, webm: false }); useEffect(() => { let on = true; const c = { height, fps, quality, audio, transitions: trans, g0: 0, g1: 1, label: '' } as ExportCfg; Promise.all([exactPlan(p, c, 'mp4'), exactPlan(p, c, 'webm')]).then(([a, b]) => { if (on) setExact({ mp4: !!a, webm: !!b }); }); return () => { on = false; }; /* eslint-disable-next-line */ }, [height, fps, quality, audio]);
+  const mp4 = exact.mp4 || !!pickMime('mp4', false), webm = exact.webm || !!pickMime('webm', false), webp = webpSupported();
   const rng = scopeRange(p, scope, S.shotId); const cfg: ExportCfg = { height, fps, quality, audio, transitions: trans, ...rng };
   const n = nOut(cfg, p), sz = outSize(p, height), est = (n * sz.w * sz.h * 0.2) / 1e6;
   const formats: [Fmt, string, boolean, string][] = [
-    ['mp4', 'MP4 (H.264) — gravação em tempo real', mp4, mp4 ? t('Suportado por este navegador.') : t('Indisponível neste navegador → use «Sequência PNG + WAV + manifesto» e o script FFmpeg incluído.')],
-    ['webm', 'WebM (VP8/VP9) — gravação em tempo real', webm, webm ? t('Suportado.') : t('Indisponível.')],
+    ['mp4', exact.mp4 ? 'MP4 (H.264) — quadro a quadro' : 'MP4 (H.264) — gravação em tempo real', mp4, exact.mp4 ? t('Codificação exata: nenhum quadro se perde, mesmo num aparelho lento.') : mp4 ? t('Suportado por este navegador.') : t('Indisponível neste navegador → use «Sequência PNG + WAV + manifesto» e o script FFmpeg incluído.')],
+    ['webm', exact.webm ? 'WebM (VP9) — quadro a quadro' : 'WebM (VP8/VP9) — gravação em tempo real', webm, exact.webm ? t('Codificação exata: nenhum quadro se perde, mesmo num aparelho lento.') : webm ? t('Suportado.') : t('Indisponível.')],
     ['gif', 'GIF animado (sem áudio)', true, t('256 cores · repetição contínua · sem transparência')],
     ['webp', 'WebP animado (sem áudio)', webp, webp ? t('Codificação por quadro + multiplexador próprio.') : t('Este navegador não codifica WebP.')],
     ['png1', 'PNG — imagem do quadro atual', true, t('Imagem PNG nítida de um único quadro com câmara, íris e efeitos de cena.')],
@@ -114,9 +115,9 @@ export function ExportWizard({ onClose }: { onClose: () => void }) {
           <Field label={t('Resolução')}><select className="inp" aria-label={t('Resolução')} style={{minHeight:40}} value={height} onChange={e=>setHeight(Number(e.target.value) as ExportCfg['height'])}>{[480,720,1080].map(h=><option key={h} value={h}>{h}p</option>)}</select></Field>
           {fmt !== 'png1' && <Field label="FPS"><select className="inp" aria-label="FPS" style={{minHeight:40}} value={fps} onChange={e=>setFps(Number(e.target.value))}>{[12,15,24,25,30,48,60].map(f=><option key={f} value={f}>{f}</option>)}</select></Field>}
           {fmt!=='gif' && <Field label={t('Qualidade')}><Seg value={quality} opts={[['low', t('Baixa')], ['med', t('Média')], ['high', t('Alta')]]} onChange={setQuality} /></Field>}
-          {p.audio && !['webp','gif'].includes(fmt) && <label className="row"><input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />{t('Incluir áudio')}</label>}
+          {hasSound(p) && !['webp','gif'].includes(fmt) && <label className="row"><input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />{t('Incluir áudio')}</label>}
           <label className="row"><input type="checkbox" checked={trans} onChange={(e) => setTrans(e.target.checked)} />{t('Incluir transições entre planos')}</label>
-          <div className="lbl">{sz.w}×{sz.h} · {n} {t('quadros')} · {(n / fps).toFixed(1)} s{fmt === 'png' ? ` · ~${est.toFixed(0)} MB ${t('(estimativa)')}` : ''}{fmt === 'mp4' || fmt === 'webm' ? ` · ${t('gravação em tempo real: demora ≈')} ${(n / fps).toFixed(0)} s` : ''}</div>
+          <div className="lbl">{sz.w}×{sz.h} · {n} {t('quadros')} · {(n / fps).toFixed(1)} s{fmt === 'png' ? ` · ~${est.toFixed(0)} MB ${t('(estimativa)')}` : ''}{fmt === 'mp4' || fmt === 'webm' ? (exact[fmt] ? ` · ${t('codificação exata, sem perder quadros')}` : ` · ${t('gravação em tempo real: demora ≈')} ${(n / fps).toFixed(0)} s`) : ''}</div>
           {fmt === 'png' && (n>1000||est>400) && <div className="lbl" style={{ color: 'var(--warn)' }}>{t('Pacote grande: considere exportar por plano/cena ou usar 480p para poupar memória.')}</div>}
           {(fmt === 'mp4' || fmt === 'webm') && <div className="lbl">{t('Mantenha este separador visível durante a gravação. Se o dispositivo for lento, serão omitidos quadros (será avisado); a sequência PNG é sempre exata.')}</div>}
           {mode !== 'full' && <div className="lbl">{t('A exportação usa sempre qualidade total, independentemente do modo leve de pré-visualização.')}</div>}

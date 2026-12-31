@@ -19,7 +19,7 @@ import { fontAvailable } from '../io/fonts';
 import { customFont } from '../engine/fonts';
 import { fileToDataURL, addAssetFromDataURL } from '../io/assets';
 import { FontPicker } from './FontPicker';
-import { CameraPanel } from './CameraPanel';
+import { CinePanel } from './CinePanel';
 import { SceneFxPanel } from './SceneFxPanel';
 import { TransformAlignPanel } from './TransformAlign';
 import { DurationFields } from './DurationField';
@@ -314,8 +314,8 @@ export default function PropsPanel() {
         </Section>}
       </> : null}
 
-      <Section title={t('Câmara, abertura e parallax')} open={!r || S.tool === 'camera'} icon="camera" dataSec="camera">
-        <CameraPanel />
+      <Section title={t('Estúdio de câmera')} open={!r || S.tool === 'camera'} icon="camera" dataSec="camera">
+        <CinePanel />
       </Section>
       <Section title={t('Efeitos da cena e transições')} open={!r} icon="sparkle" dataSec="scenefx">
         <SceneFxPanel />

@@ -1,10 +1,10 @@
 // Renderizador: cena avaliada → SVG. Separa a representação interna da apresentação.
 import type { Cam, Evald, Obj, Project, R, Shot } from '../core/types';
-import { builtinFamily, builtinFont, customFont, fontStyles } from './fonts';
+import { builtinFamily, builtinFont, customFont } from './fonts';
 import { letters, textHasInk } from './letters';
 import { esc, clamp, rad } from '../core/util';
-import { evalShot, evalProps, flatShots, locate, restPaths } from './scene';
-import { irisPathD, parallaxTranslate, sceneFxMoveTransform, sceneFxOverlaySVG } from './sfx';
+import { evalShot, restPaths } from './scene';
+import { parallaxTranslate } from './sfx';
 import { layersOf } from './order';
 import { inv, mul, transformPath, flatten, f2, mstr, pathD, polygonPts, starPts, varWidthPolygon } from './geom';
 
@@ -209,6 +209,8 @@ function shapeInner(r: R, ev: Evald, defs: string[], o: RenderOpts): string {
         if (fill !== 'none') s += geom(r, `fill="${fill}" stroke="none"`, fillAnim + (sm?.shape || ''), o.skins);
         return s;
       }
+      const lo = ob.d.loose as { x: number; y: number } | undefined; // linha solta: a mancha de cor e o traço fora de registro, como numa gravura (linguagem do Ponto de Fuga)
+      if (lo && p.strokeWidth > 0 && fill !== 'none') return s + geom(r, `fill="${fill}" stroke="none"`, fillAnim + (sm?.shape || ''), o.skins) + `<g transform="translate(${f2(lo.x || 0)} ${f2(lo.y || 0)})">${geom(r, `fill="none" ${strokeAttrs(r, o)}`, strokeAnim + (sm?.shape || ''), o.skins)}</g>`;
       const inner = (fillAnim || '') + (strokeAnim || '') + (sm?.shape || '');
       s += jointDisc(r, o) + geom(r, `fill="${fill}" ${strokeAttrs(r, o)}`, inner, o.skins);
       return s;
@@ -247,11 +249,18 @@ export function mattePath(r:R) {
 }
 /** Leva uma peça do sítio onde está presa para dentro de `at`, sem a mexer no ecrã. */
 export const relMat = (at: R, k: R, ev: Evald): string => { const u = k.o.parent ? ev.byId.get(k.o.parent)?.m : undefined, i = inv(at.m); return mstr(u ? mul(i, u) : i); };
+/** Cópias de uma camada em loop que tapam o que a câmara (ou o palco) mostra neste quadro. A cópia 0 é o desenho verdadeiro, o que se edita. */
+export function loopCopies(r: R, o: RenderOpts): number[] {
+  const w = Number(r.o.d.loop?.w), m = r.m; if (!(w > 1) || Math.abs(m[0]) < 1e-3) return []; let a = o.smil ? -2 * o.W : -0.35 * o.W, b = o.smil ? 3 * o.W : 1.35 * o.W; const c = o.parallaxCam;
+  if (c) { const [dx] = r.o.parent ? [0] : parallaxTranslate(r, c, o.parallaxRef), t = rad(c.rotation), hw = (o.W * Math.abs(Math.cos(t)) + o.H * Math.abs(Math.sin(t))) / 2 / Math.max(0.05, c.zoom); a = Math.min(a, c.x - hw - dx); b = Math.max(b, c.x + hw - dx); }
+  const x = [(a - m[4]) / m[0], (b - m[4]) / m[0]].sort((p, q) => p - q), k0 = Math.floor(x[0] / w - 0.12), k1 = Math.floor(x[1] / w + 0.12), out: number[] = []; for (let k = Math.max(-30, k0); k <= Math.min(30, k1); k++) if (k) out.push(k); return out;
+}
+export const loopUses = (r: R, o: RenderOpts): string => loopCopies(r, o).map((k) => `<use xlink:href="#${o.pre || ''}lp${r.o.id}" x="${f2(k * r.o.d.loop.w)}"/>`).join('');
 export function contentSVG(ev: Evald, o: RenderOpts): string {
   const defs: string[] = [];
   const keep = o.solo && hasSolo(ev) ? soloKeep(ev) : null, L = layersOf(ev.byId, undefined, !!o.smil);
   const frame = (r: R, attrs: string, inner: string): string => {
-    const p = r.p, sm = o.smil?.get(r.o.id);
+    const p = r.q ?? r.p, sm = o.smil?.get(r.o.id);
     if (attrs && !attrs.endsWith(' ')) attrs += ' '; // atributos colados invalidavam o SVG lido como imagem (miniaturas)
     if (!o.nest) return `<g ${attrs}transform="${o.parallaxCam && !r.o.parent ? rootStageTransform(r, o) : mstr(r.lm)}">${inner}</g>`;
     return `<g ${attrs}${sm?.op ? `opacity="${f2(p.opacity)}"` : ''}>${sm?.op || ''}<g transform="translate(${f2(p.x)} ${f2(p.y)})">${sm?.pos || ''}<g transform="rotate(${f2(p.rotation)})">${sm?.rot || ''}<g transform="skewX(${f2(p.skewX || 0)})">${sm?.skew || ''}<g transform="scale(${f2(p.scaleX)} ${f2(p.scaleY)})">${sm?.sc || ''}<g transform="translate(${f2(-(p.px || 0))} ${f2(-(p.py || 0))})">${inner}</g></g></g></g></g></g>`;
@@ -272,6 +281,7 @@ export function contentSVG(ev: Evald, o: RenderOpts): string {
     defs.push(alpha ? `<mask id="${id}" mask-type="alpha">${silhouette}</mask>` : `<clipPath id="${id}">${silhouette}</clipPath>`);
     return `<g ${alpha ? 'mask' : 'clip-path'}="url(#${id})">${inner}</g>`;
   };
+  const tiled = (r: R, inner: string): string => (r.o.type === 'group' && r.o.d.loop?.w > 1 ? `<g id="${o.pre || ''}lp${r.o.id}">${inner}</g><g${o.ids === false ? '' : ` data-loop="${r.o.id}"`}>${o.stage ? '' : loopUses(r, o)}</g>` : inner); // no palco as cópias são nós verdadeiros (ui/sceneDom.ts)
   const node = (r: R, parentHidden = false): string => {
     const ob = r.o, p = r.p;
     if (o.exporting && ob.type === 'image' && ob.d.reference) return '';
@@ -289,7 +299,7 @@ export function contentSVG(ev: Evald, o: RenderOpts): string {
       let inner = ob.type === 'group' || ob.type === 'bone' ? under(r) + r.kids.filter(k => k !== source && !L.moved.has(k)).map(k => node(k)).join('') + over(r) : under(r) + shapeInner(r, ev, defs, o);
       inner = wrapMatte(r, source, inner);
       if (ob.type !== 'group' && ob.type !== 'bone' && r.kids.length) inner = inner + r.kids.filter((k) => !L.moved.has(k)).map((k) => node(k)).join('');
-      return frame(r, attrs, inner);
+      return frame(r, attrs, tiled(r, inner));
     }
     if (!ob.visible || parentHidden || (keep && !keep.has(ob.id))) return '';
     if (p.opacity <= 0 && !o.skins) return '';
@@ -297,14 +307,15 @@ export function contentSVG(ev: Evald, o: RenderOpts): string {
     let inner = ob.type === 'group' || ob.type === 'bone' ? under(r) + r.kids.filter(k => k !== source && !L.moved.has(k)).map(k => node(k)).join('') + over(r) : under(r) + shapeInner(r, ev, defs, o);
     inner = wrapMatte(r, source, inner);
     if (ob.type !== 'group' && ob.type !== 'bone' && r.kids.length) inner = inner + r.kids.filter((k) => !L.moved.has(k)).map((k) => node(k)).join('');
-    return frame(r, attrs, inner);
+    return frame(r, attrs, tiled(r, inner));
   };
   const body = ev.roots.map((r) => node(r)).join('');
   return `<defs>${defs.join('')}</defs>${body}`;
 }
 
 export function camMat(cam: { x: number; y: number; zoom: number; rotation: number }, W: number, H: number) {
-  return `translate(${W / 2} ${H / 2}) rotate(${f2(-cam.rotation)}) scale(${f2(cam.zoom)}) translate(${f2(-cam.x)} ${f2(-cam.y)})`;
+  // Casas decimais a mais de propósito: com o zoom às centésimas, uma aproximação lenta andava aos degraus.
+  return `translate(${W / 2} ${H / 2}) rotate(${+(-cam.rotation).toFixed(4)}) scale(${+cam.zoom.toFixed(6)}) translate(${+(-cam.x).toFixed(3)} ${+(-cam.y).toFixed(3)})`;
 }
 export function shotLayer(project: Project, shot: Shot, f: number, o: RenderOpts, camera = true, ev?: Evald): string {
   ev = ev ?? evalShot(shot, f, project.fps);
@@ -316,48 +327,4 @@ const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/19
 export function svgWrap(W: number, H: number, body: string, outW = W, outH = H) {
   return `<svg ${NS} viewBox="0 0 ${W} ${H}" width="${outW}" height="${outH}">${body}</svg>`;
 }
-/** Quadro completo do episódio (com câmara, parallax, íris da câmara, efeitos de cena e transições). */
-export function frameSVG(project: Project, g: number, o: Omit<RenderOpts, 'W' | 'H'> & { transitions?: boolean; outW?: number; outH?: number }, current?:Evald): string {
-  const W = project.width, H = project.height;
-  const loc = locate(project, g);
-  if (!loc) return svgWrap(W, H, `<rect width="${W}" height="${H}" fill="#fff"/>`, o.outW ?? W, o.outH ?? H);
-  const { fs, f } = loc;
-  const oo: RenderOpts = { ...o, W, H };
-  const B = shotLayer(project, fs.shot, f, { ...oo, pre: 'b_' }, true, current);
-  const tr = fs.shot.trIn;
-  const fl = flatShots(project);
-  let out = `<g clip-path="url(#clipall)">${B}</g>`;
-  const inten = tr.intensity ?? 1;
-  if (o.transitions !== false && tr.type !== 'cut' && f < tr.dur && fs.idx > 0) {
-    const prev = fl[fs.idx - 1].shot;
-    const A = shotLayer(project, prev, prev.dur - 1, { ...oo, pre: 'a_' });
-    const pr = (f + 1) / (tr.dur + 1);
-    switch (tr.type) {
-      case 'fade': out = `<g>${A}</g><g opacity="${f2(pr)}">${B}</g>`; break;
-      case 'dip': out = pr < 0.5 ? `<g>${A}</g><rect width="${W}" height="${H}" fill="#000" opacity="${f2(pr * 2)}"/>` : `<g>${B}</g><rect width="${W}" height="${H}" fill="#000" opacity="${f2((1 - pr) * 2)}"/>`; break;
-      case 'wipe': out = `<g>${A}</g><clipPath id="trc"><rect width="${f2(W * pr)}" height="${H}"/></clipPath><g clip-path="url(#trc)">${B}</g>`; break;
-      case 'slide': { const amt = (0.35 + 0.65 * clamp(inten, 0, 1)); out = inten === 1 ? `<g transform="translate(${f2(-W * pr * 0.35)} 0)">${A}</g><g transform="translate(${f2(W * (1 - pr))} 0)">${B}</g>` : `<g transform="translate(${f2(-W * pr * amt)} 0)">${A}</g><g transform="translate(${f2(W * amt * (1 - pr))} 0)">${B}</g>`; break; }
-      case 'iris': out = `<g>${A}</g><clipPath id="trc"><circle cx="${W / 2}" cy="${H / 2}" r="${f2(pr * Math.hypot(W, H) / 2)}"/></clipPath><g clip-path="url(#trc)">${B}</g>`; break;
-      case 'zoom': { const sc = 1.5 - 0.5 * pr; out = `<g opacity="${f2(1 - pr * 0.7)}">${A}</g><g opacity="${f2(pr)}" transform="translate(${W / 2} ${H / 2}) scale(${f2(0.65 + 0.35 * pr)}) translate(${-W / 2} ${-H / 2})">${B}</g>`; void sc; break; }
-      case 'flash': { const fl = Math.sin(Math.PI * pr) * clamp(inten, 0, 1); out = `<g>${A}</g><g opacity="${f2(pr)}">${B}</g><rect width="${W}" height="${H}" fill="#ffffff" opacity="${f2(fl)}"/>`; break; }
-    }
-  }
-
-  const ci = fs.shot.camIris, useIris = !o.tint && !!ci?.enabled, useSfx = !o.tint && !!(fs.shot.sceneFx && fs.shot.sceneFx.length);
-  if (!useIris && !useSfx) return svgWrap(W, H, `${fontStyles(project,o.assets)}<clipPath id="clipall"><rect width="${W}" height="${H}"/></clipPath>${out}`, o.outW ?? W, o.outH ?? H);
-
-  const camNow = (current ? current.cam : evalProps(fs.shot.cam, fs.shot.tracks.camera, f, project.fps)) as Cam;
-  let inner = out;
-  if (useSfx) { const mv = sceneFxMoveTransform(fs.shot, f, W, H); if (mv) inner = `<g transform="${mv}">${inner}</g>`; }
-  let irisDefs = '';
-  if (useIris && ci) {
-    const id = 'sfxIris';
-    const ip = irisPathD(fs.shot, camNow, W, H);
-    irisDefs = `<clipPath id="${id}"><path d="${ip}"/></clipPath>`;
-    inner = `<g clip-path="url(#${id})">${inner}</g>`;
-    if (ci.matte && ci.matte !== 'none') inner += `<path d="M0 0H${W}V${H}H0Z ${ip}" fill="${ci.matte}" fill-rule="evenodd"/>`;
-    if (ci.stroke && ci.stroke !== 'none' && ci.strokeWidth > 0) inner += `<path d="${ip}" fill="none" stroke="${ci.stroke}" stroke-width="${f2(ci.strokeWidth)}"/>`;
-  }
-  if (useSfx) inner += sceneFxOverlaySVG(fs.shot, f, W, H);
-  return svgWrap(W, H, `${fontStyles(project,o.assets)}<defs><clipPath id="clipall"><rect width="${W}" height="${H}"/></clipPath>${irisDefs}</defs><g clip-path="url(#clipall)">${inner}</g>`, o.outW ?? W, o.outH ?? H);
-}
+export { frameSVG } from './frame';

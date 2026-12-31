@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useUI } from '../core/store';
 import { objOf, shotOf } from '../core/ops';
-import { applyTextFx, clearTextFx, removeTextFx, fxRange, retimeTextFx, hasTextFx, TEXT_FX, type Pace, type TextFxId } from '../core/textfx';
+import { applyTextFx, clearTextFx, easeOfFx, removeTextFx, fxRange, retimeTextFx, hasTextFx, TEXT_FX, tuneTextFx, type Pace, type TextFx, type TextFxId, type Write } from '../core/textfx';
+import type { Project } from '../core/types';
+import { letters } from '../engine/letters';
+import { Chips, Slide, SpanBar } from './controls';
 import { Seg } from './widgets';
 import { Ic } from './Icons';
 import { t } from '../i18n';
@@ -28,9 +31,15 @@ export function previewSpan(from: number, to: number, rest = to) {
   last = from; raf = requestAnimationFrame(step);
 }
 
-const GROUPS: [['in', string], ['loop', string], ['out', string]] = [['in', 'Entrada'], ['loop', 'Movimento'], ['out', 'Saída']];
+const GROUPS: [['in', string], ['loop', string], ['out', string]] = [['in', 'Entrada'], ['loop', 'Permanência'], ['out', 'Saída']];
 type Kind = 'in' | 'loop' | 'out';
 
+const icons = new Map<string, string>();
+/** Amostra a meio do efeito, desenhada pelo mesmo motor que anima o texto. */
+function fxIcon(q: TextFx): string {
+  const hit = icons.get(q.id); if (hit) return hit; const p = { fontSize: 20, reveal: q.write ? 0.56 : q.id === 'untype' ? 0.5 : 1, gone: q.out ? 0.46 : 0, phase: 0.34 }, tx = { write: q.write ? { ...q.write, fix: undefined } : q.id === 'untype' ? { unit: 'letter' as const, style: 'cut' as const, cursor: true } : undefined, out: q.out, motion: q.motion, anchor: 'middle' }, X: Partial<Record<TextFxId, string>> = { pop: 'transform="translate(42 20) scale(1.18) translate(-42 -20)"', popOut: 'transform="translate(42 20) scale(.55) translate(-42 -20)" opacity=".7"', stamp: 'transform="rotate(-9 42 20) translate(42 20) scale(1.35) translate(-42 -20)" opacity=".75"', zoomIn: 'transform="translate(42 20) scale(.62) translate(-42 -20)" opacity=".6"', track: 'letter-spacing="6" opacity=".7"', trackOut: 'letter-spacing="9" opacity=".4"', fade: 'opacity=".45"', fadeOut: 'opacity=".3"', blur: 'style="filter:blur(1.1px)"', blurOut: 'style="filter:blur(1.8px)" opacity=".6"' };
+  const svg = `<svg viewBox="0 0 84 32"><g ${X[q.id] ?? ''}><text x="0" y="0" transform="translate(42 24)" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">${letters('Abcd', p, tx)}</text></g></svg>`; icons.set(q.id, svg); return svg;
+}
 export function TextAnimator({ ids }: { ids: string[] }) {
   const S = useUI(), sh = S.shot(), fps = S.project!.fps;
   const texts = ids.filter((id) => objOf(sh, id)?.type === 'text'), one = objOf(sh, texts[0] ?? '');
@@ -86,7 +95,9 @@ export function TextAnimator({ ids }: { ids: string[] }) {
   };
 
   const curRange = fxRange(shotOf(S.project!, S.shotId), one.id, tab);
-  const tabName = tab === 'in' ? t('Entrada') : tab === 'loop' ? t('Movimento') : t('Saída');
+  const box = (tab === 'in' ? one.d.text?.write : tab === 'out' ? one.d.text?.out : undefined) as Write | undefined, inR = fxRange(sh, one.id, 'in'), outR = fxRange(sh, one.id, 'out'), hold = inR && outR ? Math.max(0, outR[0] - inR[1]) / fps : null;
+  const tune = (f: (v: number) => Parameters<typeof tuneTextFx>[3]) => (p: Project, v: number) => { const s = shotOf(p, S.shotId); for (const x of texts) tuneTextFx(s, x, tab, f(v), fps); }, set = (q: Parameters<typeof tuneTextFx>[3]) => { stopPreview(); S.mutate('Ajustar animação do texto', (p) => { const s = shotOf(p, S.shotId); for (const x of texts) tuneTextFx(s, x, tab, q, fps); }); };
+  const tabName = tab === 'in' ? t('Entrada') : tab === 'loop' ? t('Permanência') : t('Saída');
   const fxList = TEXT_FX.filter((q) => q.kind === tab);
 
   return <div className="textAnim textAnimV2" data-text-anim="">
@@ -101,24 +112,23 @@ export function TextAnimator({ ids }: { ids: string[] }) {
 
     <div className="textAnimGrid" role="group" aria-label={t(tabName)}>
       {fxList.map((q) => <button key={q.id} type="button" data-textfx={q.id} aria-pressed={active(q.id)} title={t(q.hint) + ' · ' + t('Toque para aplicar e ver; toque de novo para desligar')} onClick={() => run(q.id)}>
-        <i className="fxDemo" data-fx={q.id} aria-hidden="true"><b>A</b><b>b</b><b>c</b></i><span>{t(q.name)}</span>
+        <i className="fxReal" aria-hidden="true" dangerouslySetInnerHTML={{ __html: fxIcon(q) }} /><span>{t(q.name)}</span>
       </button>)}
     </div>
 
-    {curRange && <div className="taTimes">
-      <span className="lbl"><b>{tabName}</b>:</span>
-      {([0, 1] as const).map((i) => <span key={i} className="taTimeField">
-        <small>{i ? t('fim') : t('ini')}</small>
-        <input key={curRange[i]} className="inp" inputMode="numeric" aria-label={`${tabName} ${i ? t('termina') : t('começa')} (quadro)`} defaultValue={curRange[i] + 1}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          onBlur={(e) => {
-            const n = parseInt(e.target.value, 10) - 1; if (Number.isFinite(n) && n >= 0 && n !== curRange[i]) {
-              stopPreview(); S.mutate('Duração do efeito', (p) => { const s = shotOf(p, S.shotId); for (const x of texts) { const c = fxRange(s, x, tab); if (c) retimeTextFx(s, x, tab, i ? c[0] : n, i ? n : c[1], fps); } });
-            } else e.target.value = String(curRange[i] + 1);
-          }} />
-        <button type="button" className="btn sm" title={t('Usar o quadro atual')} onClick={() => { stopPreview(); S.mutate('Duração do efeito', (p) => { const s = shotOf(p, S.shotId); for (const x of texts) { const c = fxRange(s, x, tab); if (c) retimeTextFx(s, x, tab, i ? c[0] : useApp.getState().frame, i ? useApp.getState().frame : c[1], fps); } }); }}>Q{S.frame + 1}</button>
-      </span>)}
-      <span className="lbl taDurSec">({((curRange[1] - curRange[0]) / fps).toFixed(2)}s)</span>
+    {curRange && <div className="taFine">
+      <SpanBar label={`${tabName}: ${t('Intervalo')}`} total={sh.dur} from={curRange[0]} len={Math.max(1, curRange[1] - curRange[0])} fps={fps} head={S.frame} min={1} end="Tempo do efeito" on={(p, f, l) => { const s = shotOf(p, S.shotId); for (const x of texts) if (fxRange(s, x, tab)) retimeTextFx(s, x, tab, f, f + l, fps); }} />
+      {tab === 'loop' && one.d.text.motion && <><Slide label={t('Amplitude')} value={one.d.text.motion.amp} min={0} max={3} mul={100} unit="%" on={tune((v) => ({ amp: v }))} end="Amplitude do texto" /><Slide label={t('Velocidade')} value={one.d.text.motion.speed} min={0.2} max={4} dec={2} unit="×" on={tune((v) => ({ speed: v }))} end="Velocidade do texto" /></>}
+      {tab !== 'loop' && <>
+        {box && box.style !== 'cut' && box.style !== 'fade' && <Slide label={t('Força')} value={box.amt ?? 1} min={0} max={3} mul={100} unit="%" on={tune((v) => ({ amt: v }))} end="Força do efeito" />}
+        {!box && onMap[tab] && !['fade', 'fadeOut', 'untype', 'pop', 'popOut'].includes(onMap[tab]!) && <Slide label={t('Força')} value={one.d.text.amt?.[tab] ?? 1} min={0.1} max={2.5} mul={100} unit="%" on={tune((v) => ({ amt: v }))} end="Força do efeito" />}
+        {box && box.style !== 'cut' && <Slide label={t('Sobreposição')} hint={t('Quanto uma letra começa antes de a anterior acabar')} value={box.soft ?? 0.2} min={0} max={1} mul={100} unit="%" on={tune((v) => ({ soft: v }))} end="Sobreposição do efeito" />}
+        {box && box.fix === undefined && <><div className="v1Lbl">{t('Por partes')}</div><Chips small label={t('Por partes')} value={box.unit} opts={[['letter', t('Letra')], ['word', t('Palavra')], ['line', t('Linha')], ['all', t('Tudo')]] as const} onChange={(v) => set({ unit: v })} /></>}
+        {box && !box.cursor && box.unit !== 'all' && <><div className="v1Lbl">{t('Começa por')}</div><Chips small label={t('Começa por')} value={box.order ?? 'fwd'} opts={[['fwd', t('Início')], ['rev', t('Fim')], ['center', t('Centro')], ['edges', t('Pontas')], ['random', t('Acaso')]] as const} onChange={(v) => set({ order: v })} /></>}
+        {box && ['slide', 'spin', 'swing'].includes(box.style) && <Chips small label={t('Lado')} value={String(box.dir ?? 1) as '1' | '-1'} opts={[['1', '→'], ['-1', '←']] as const} onChange={(v) => set({ dir: v === '1' ? 1 : -1 })} />}
+        <div className="v1Lbl">{t('Andamento')}</div><Chips small label={t('Andamento')} value={easeOfFx(sh, one.id, tab)} opts={[['linear', t('Constante')], ['easeOut', t('Trava')], ['easeIn', t('Acelera')], ['easeInOut', t('Suave')], ['spring', t('Mola')]] as const} onChange={(v) => set({ ease: v })} />
+      </>}
+      {hold !== null && <p className="v1Info">{t('Fica parado {s} s entre a entrada e a saída.', { s: hold.toFixed(2).replace('.', ',') })}</p>}
     </div>}
 
     <details className="taAdv"><summary>{t('Ajustes finos do efeito')}</summary>

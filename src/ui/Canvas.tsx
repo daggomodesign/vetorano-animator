@@ -3,9 +3,9 @@ import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMe
 import { createPortal } from 'react-dom';
 import { canAutoKey, isDrawSafe, lightPlay, setStageBusy, useApp, useStage, type Settings } from '../core/store';
 import { previewShot, evalShot, flatShots, newObj, isTemporallyVisible } from '../engine/scene';
-import { contentSVG, frameSVG } from '../engine/render';
-import { ensureCamIris, irisNodeMatrix, irisPathD, sceneFxMoveTransform, sceneFxOverlaySVG } from '../engine/sfx';
-import { SceneDom } from './sceneDom';
+import { contentSVG } from '../engine/render';
+import { ensureCamIris, irisNodeMatrix, irisPathD } from '../engine/sfx';
+import { FrameDom } from './frameDom';
 import { dragNodes, restVector, seenAt } from '../core/shown';
 import { NODE_NEAR, NodeOverlay, nodeGap, nodeReach } from './nodeStage';
 import { pickGrip, SelectionFrame, selectionGrips, type Grip } from './selection';
@@ -86,6 +86,9 @@ const Deck = memo(function Deck({ hands, parts, set, held, back, idle, phone, ke
     onPointerDown={(e) => hands.current.down(e)} onPointerMove={(e) => hands.current.move(e)} onPointerUp={(e) => hands.current.up(e)} />;
 });
 
+const poly = (pts: number[][]) => pts.map((q) => q.join(',')).join(' ');
+/** Cantos do enquadramento, em unidades de cena. */
+const camCorners = (c: { x: number; y: number; zoom: number; rotation: number }, W: number, H: number): number[][] => { const a = (c.rotation * Math.PI) / 180, q = Math.cos(a), n = Math.sin(a), w = W / c.zoom / 2, h = H / c.zoom / 2; return [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => [q * x - n * y + c.x, n * x + q * y + c.y]); };
 export default function Canvas() {
   const S = useStage(), { focus: phone, slot } = useContext(PuppetFocus);
   const { project, shotId, frame, view, tool, sel, snap, onion, settings, mode, nodeSel, showRig, playing } = S;
@@ -178,33 +181,29 @@ export default function Canvas() {
   }, []);
 
   // ---------- conteúdo SVG ----------
-  const dom = useRef<SceneDom | null>(null); dom.current ??= new SceneDom(); const firstOf = useRef('');
-  const cameraSVG = useMemo(() => {
-    if (viewMode !== 'camera' || !project || !shot || !ev) return ''; const cur = flatShots(project).find((x) => x.shot.id === shot.id)!;
-    return frameSVG(project, cur.start + frame, { quality: settings.quality, assets: assetURL, transitions: true }, ev);
-  }, [project, shot, ev, viewMode, settings.quality]);
+  // Um só desenhador para todas as vistas: a edição (sem câmara), a vista da câmara e a revisão. A mesma composição da exportação.
+  const film = useRef<FrameDom | null>(null); film.current ??= new FrameDom(); const firstOf = useRef(''), pace = useRef({ last: -1, late: 0, lite: false, told: false }), camBox = useRef<SVGPolygonElement>(null);
+  const paint = (s: ReturnType<typeof useApp.getState>, cur?: Evald | null): boolean => {
+    const layer = sceneG.current, P = s.project; if (!layer || !P) return false; const fl = flatShots(P), at = fl.find((x) => x.shot.id === s.shotId); if (!at) return false;
+    const cam = s.viewMode === 'camera' || (s.playing && !!s.review), all = s.playing && s.playScope === 'all', base = { quality: s.settings.quality, assets: assetURL }, o = cam ? { ...base, exporting: true, transitions: true, nudge: s.camOffset, lite: s.playing && pace.current.lite } : { ...base, flat: true, solo: true, par: s.playing || s.sceneFxEdit, sfx: !s.penActive && (s.mode !== 'draw' || s.sceneFxEdit || s.playing), transitions: all };
+    const whole = film.current!.draw(layer, P, at.start + s.frame, o, cur ?? undefined), nx = all && s.frame > at.shot.dur - P.fps * 0.7 ? fl[at.idx + 1] : undefined; if (nx && !film.current!.has(nx.shot.id)) film.current!.prepare(P, nx.shot, o);
+    if (camBox.current && !cam) { const e = cur ?? previewShot(at.shot, s.frame, P.fps); camBox.current.setAttribute('points', poly(camCorners(e.cam, P.width, P.height))); } return whole;
+  };
   useEffect(() => {
-    const clear = () => { dom.current?.clear(); firstOf.current = ''; const a = app(); if (a.project) a.set({ project: a.project }); };
+    const clear = () => { film.current?.clear(); firstOf.current = ''; const a = app(); if (a.project) a.set({ project: { ...a.project } }); };
     addEventListener('va-clear-cache', clear); return () => removeEventListener('va-clear-cache', clear);
   }, []);
   useLayoutEffect(() => {
-    const layer = sceneG.current; if (!layer || !ev) return;
-    if (viewMode === 'camera') { dom.current!.clear(); layer.innerHTML = cameraSVG; return; }
-    const parOn = (playing || S.sceneFxEdit) && viewMode === 'edit';
-    const t0 = performance.now(), whole = dom.current!.draw(layer, ev, { W, H, quality: settings.quality, assets: assetURL, ids: true, solo: true, stage: true, ...(parOn && shot ? { parallaxCam: ev.cam, parallaxRef: shot.cam } : {}) }), ms = performance.now() - t0;
+    if (!sceneG.current || !ev) return; const s = app(), t0 = performance.now(), whole = paint(s, s.playing ? null : ev), ms = performance.now() - t0;
     // RC8: a primeira montagem de um plano (abrir, trocar de plano) é sempre a mais cara e não diz nada sobre a fluidez;
     // só as montagens seguintes contam para o aviso de lentidão.
-    const sid = shot?.id ?? ''; if (whole && firstOf.current !== sid) { firstOf.current = sid; return; }
-    if (whole && Math.abs(app().perf.render - ms) > 4) app().set({ perf: { render: +ms.toFixed(1) } });
-  }, [ev, viewMode, cameraSVG, W, H, settings.quality, S.sceneFxEdit]);
+    const sid = shot?.id ?? ''; if (whole && firstOf.current !== sid + viewMode) { firstOf.current = sid + viewMode; return; }
+    if (whole && !s.playing && Math.abs(app().perf.render - ms) > 4) app().set({ perf: { render: +ms.toFixed(1) } });
+    /* eslint-disable-next-line */
+  }, [ev, project, viewMode, W, H, settings.quality, S.sceneFxEdit, S.camOffset, mode, playing, S.penActive]);
   // Reprodução: só o desenho muda de quadro para quadro. Refazer as pegas, as guias e o resto do palco 24 vezes por segundo custava mais do que o próprio desenho.
-  useEffect(() => {
-    if (!playing) return;
-    return useApp.subscribe((s, was) => {
-      if (s.frame === was.frame || !lightPlay(s) || s.shotId !== shotId) return; const layer = sceneG.current, P = s.project; if (!layer || !P) return; const sh = shotOf(P, s.shotId), e = evalShot(sh, s.frame, P.fps, true);
-      dom.current!.draw(layer, e, { W: P.width, H: P.height, quality: s.settings.quality, assets: assetURL, ids: true, solo: true, stage: true, parallaxCam: e.cam, parallaxRef: sh.cam });
-    });
-  }, [playing, shotId]);
+  // Se o aparelho perde quadros seguidos com efeitos de gravação, a reprodução dispensa os mais pesados até parar.
+  useEffect(() => { if (!playing) return; const q = pace.current; q.last = -1; q.late = 0; q.lite = false; return useApp.subscribe((s, was) => { if (!(s.frame !== was.frame || s.shotId !== was.shotId) || !lightPlay(s)) return; if (s.shotId === was.shotId && s.frame > was.frame) q.late = Math.max(0, q.late + (s.frame - was.frame > 2 ? 1 : -1)); if (!q.lite && q.late > 7 && s.shot().cine?.looks.length && (s.viewMode === 'camera' || s.review)) { q.lite = true; if (!q.told) { q.told = true; s.toast(t('Reprodução aligeirada neste aparelho: halo e desfoque voltam ao parar e na exportação.')); } } paint(s); }); /* eslint-disable-next-line */ }, [playing]);
   const still = useRef(shot); if (!fx.busy) still.current = shot; // papel vegetal: os outros quadros não precisam de seguir o dedo
   const onionStr = useMemo(() => {
     const shot = still.current; if (!onion.on || playing || !shot || viewMode !== 'edit') return '';
@@ -1183,8 +1182,7 @@ export default function Canvas() {
   const selR = sel.map((id) => ev.byId.get(id)).filter(Boolean) as R[];
   const hs = HS * k;
   const overlay: React.ReactNode[] = [];
-  const poly = (pts: number[][]) => pts.map((q) => q.join(',')).join(' ');
-  /** 1 de perto; encolhe quando os nós ficam juntos no ecrã, para as marcas não taparem o caminho. */
+    /** 1 de perto; encolhe quando os nós ficam juntos no ecrã, para as marcas não taparem o caminho. */
   const markScale=(pd:PathData,m:number[])=>{
     const q=pd.n.map(n=>ap(m as any,n.x,n.y));if(q.length<2)return 1;
     let len=0;for(let i=1;i<q.length;i++)len+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);
@@ -1306,9 +1304,9 @@ export default function Canvas() {
     })}</g>;
   }
   // câmara
-  const cam = ev.cam, cw = W / cam.zoom, ch = H / cam.zoom, ccs = [[-cw / 2, -ch / 2], [cw / 2, -ch / 2], [cw / 2, ch / 2], [-cw / 2, ch / 2]].map(([x, y]) => ap([Math.cos((cam.rotation * Math.PI) / 180), Math.sin((cam.rotation * Math.PI) / 180), -Math.sin((cam.rotation * Math.PI) / 180), Math.cos((cam.rotation * Math.PI) / 180), cam.x, cam.y], x, y));
+  const cam = tool === 'camera' ? ev.cam0 ?? ev.cam : ev.cam, ccs = camCorners(cam, W, H); // a ferramenta edita as chaves; os movimentos de cinema somam-se depois
   const camTool = tool === 'camera';
-  const camUp = ap([Math.cos((cam.rotation * Math.PI) / 180), Math.sin((cam.rotation * Math.PI) / 180), -Math.sin((cam.rotation * Math.PI) / 180), Math.cos((cam.rotation * Math.PI) / 180), cam.x, cam.y], 0, -ch / 2 - 34 * k);
+  const camUp = ap([Math.cos((cam.rotation * Math.PI) / 180), Math.sin((cam.rotation * Math.PI) / 180), -Math.sin((cam.rotation * Math.PI) / 180), Math.cos((cam.rotation * Math.PI) / 180), cam.x, cam.y], 0, -(H / cam.zoom) / 2 - 34 * k);
   const guides = shot.guides;
   // limites da área visível (em unidades do palco), com margem: evita coordenadas gigantes, que causam artefatos de rasterização
   const vr = Math.hypot(size.w, size.h) / view.zoom + 40 * k, vx0 = Math.round(view.x - vr), vx1 = Math.round(view.x + vr), vy0 = Math.round(view.y - vr), vy1 = Math.round(view.y + vr);
@@ -1344,9 +1342,6 @@ export default function Canvas() {
     }
   }
   const selHiddenCount = mode === 'draw' && viewMode === 'edit' && !playing ? sel.filter((id) => ev.byId.has(id) && !isTemporallyVisible(ev, id)).length : 0;
-  const showStageSfx = mode !== 'draw' || S.sceneFxEdit || playing;
-  const stageSfxOverlay = useMemo(() => (shot && showStageSfx && !S.penActive ? sceneFxOverlaySVG(shot, frame, W, H) : ''), [shot, frame, W, H, showStageSfx, S.penActive]);
-  const stageSfxMove = shot && showStageSfx && !S.penActive ? sceneFxMoveTransform(shot, frame, W, H) : '';
   // Iris da câmara desenhada no ecrã (coordenadas do ecrã, depois de vt) quando ferramenta Câmara ou íris visível no palco
 
   return (
@@ -1362,8 +1357,7 @@ export default function Canvas() {
           <rect x={2 * k} y={3 * k} width={W} height={H} fill="rgba(0,0,0,.22)" pointerEvents="none" />
           <rect x={0} y={0} width={W} height={H} fill={viewMode === 'camera' ? '#000' : shot.bg} />
           <g ref={onionG} pointerEvents="none" />
-          <g transform={stageSfxMove || undefined}><g ref={sceneG} /></g>
-          {stageSfxOverlay && <g data-stage-sfx="" pointerEvents="none" dangerouslySetInnerHTML={{ __html: stageSfxOverlay }} />}
+          <g ref={sceneG} />
           {ghostOutlines.length > 0 && <g>{ghostOutlines}</g>}
           {S.penActive&&G.current?.type==='pen'&&(()=>{
             const r=ev.byId.get(G.current.id);if(!r)return null;
@@ -1387,7 +1381,7 @@ export default function Canvas() {
           {viewMode === 'edit' && tool === 'camera' && shot.camIris?.shape === 'path' && shot.camIris.path?.n.length ? (() => { const mOut = irisNodeMatrix(shot, ev.cam, W, H), cmF = mul(localMat({ x: W / 2, y: H / 2, rotation: -ev.cam.rotation, scaleX: ev.cam.zoom, scaleY: ev.cam.zoom }), localMat({ x: -ev.cam.x, y: -ev.cam.y, rotation: 0, scaleX: 1, scaleY: 1 })), wM = mul(inv(cmF), mOut); return <g>{shot.camIris.path.n.map((nd, i) => { const [wx, wy] = ap(wM, nd.x, nd.y); return <g key={i} data-iris-node={i} style={{ cursor: 'move' }}><circle cx={wx} cy={wy} r={18 * k} fill="transparent" /><circle cx={wx} cy={wy} r={6.5 * k} fill="var(--c-cam)" stroke="#fff" strokeWidth={1.6 * k} /></g>; })}</g>; })() : null}
           {viewMode === 'edit' && (
             <g>
-              <polygon points={poly(ccs)} fill="none" stroke="var(--c-cam)" strokeOpacity={camTool ? 1 : 0.36} strokeWidth={(camTool ? 2.2 : 1.0) * k} strokeDasharray={camTool ? undefined : `${5 * k} ${4 * k}`} pointerEvents="none" />
+              <polygon ref={camBox} points={poly(ccs)} fill="none" stroke="var(--c-cam)" strokeOpacity={camTool ? 1 : 0.36} strokeWidth={(camTool ? 2.2 : 1.0) * k} strokeDasharray={camTool ? undefined : `${5 * k} ${4 * k}`} pointerEvents="none" />
               {camTool && <><polygon data-h="cam:" points={poly(ccs)} fill="rgba(214,51,108,.06)" stroke="transparent" style={{ cursor: 'move' }} />
                 {ccs.map((c, i) => <rect key={i} data-h="cam:zoom" x={c[0] - hs / 2} y={c[1] - hs / 2} width={hs} height={hs} fill="#fff" stroke="var(--c-cam)" strokeWidth={1.5 * k} />)}
                 <circle data-h="cam:rot" cx={camUp[0]} cy={camUp[1]} r={hs * 0.65} fill="#fff" stroke="var(--c-cam)" strokeWidth={1.5 * k} /></>}
@@ -1446,7 +1440,7 @@ export default function Canvas() {
       </div>}
       {farNodes && !fx.busy && <button type="button" className="stageHint" onPointerDown={(e) => e.stopPropagation()} onClick={() => zoomTo(sel[0])}><Ic n="zoomfit" s={17} />{t('Aproximar para editar os nós')}</button>}
       {rul && <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} pointerEvents="none"><rect width={size.w} height={20} fill="var(--panel)" opacity=".92" /><rect width={20} height={size.h} fill="var(--panel)" opacity=".92" />{ticks('x')}{ticks('y')}<rect data-ruler="h" width={size.w} height={20} fill="transparent" pointerEvents="all" style={{ cursor: 'ns-resize' }} /><rect data-ruler="v" width={20} height={size.h} fill="transparent" pointerEvents="all" style={{ cursor: 'ew-resize' }} /></svg>}
-      {viewMode === 'camera' && !reviewing && <div className="lbl" style={{ position: 'absolute', left: 8, top: 6, background: 'var(--panel)', padding: '2px 8px', borderRadius: 4, opacity: 0.9, pointerEvents: 'none' }}>{t('Vista da câmara (pré-visualização)')}</div>}
+      {viewMode === 'camera' && !reviewing && <div className="lbl" style={{ position: 'absolute', left: 8, bottom: 6, background: 'var(--panel)', padding: '2px 8px', borderRadius: 4, opacity: 0.9, pointerEvents: 'none' }}>{t('Vista da câmera: igual ao ficheiro exportado')}</div>}
     </div>
     {/* RC10: fora do palco — os eventos de um portal sobem pela árvore do React, e um toque no painel não é um toque no desenho. */}
     {phone && slot && pupReady && createPortal(<PuppetSheet part={sel.length === 1 && pupParts.some((i) => i.id === sel[0]) ? { id: sel[0], name: pupParts.find((i) => i.id === sel[0])!.name } : null} count={sel.length} can={sel.length === 1 ? gripsOfPart(sel[0]) : []}

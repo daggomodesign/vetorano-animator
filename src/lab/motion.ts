@@ -7,6 +7,7 @@ import { clamp, lerp } from '../core/util';
 import type { ActionId, Clip, Meas, Recipe, Side, View } from './model';
 import { era, measure, VIEWS, viewByIndex, viewsOf } from './model';
 import { tune } from './motion20';
+import { BLINKS, tune21 } from './motion21';
 
 const RAD = Math.PI / 180, r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 export const SIDES: Side[] = ['R', 'L'];
@@ -19,6 +20,7 @@ export const REST = {
   /** 1: a mão vai tocar o rosto de propósito, por isso o antebraço não se afasta dele */ ft: 0,
   /** geração 20 — mão levada a um ponto do corpo: k = quanto o alvo manda (0…1), x = para fora (0 meio do peito, 1 ombro, depois em braços), y = altura (0 anca, 1 ombro), z = à frente do corpo */
   kR: 0, xR: 1, yR: 0.5, zR: 0.2, kL: 0, xL: 1, yL: 0.5, zL: 0.2, /** cotovelos afastados */ ko: 0.5, /** palmas viradas uma para a outra */ pm: 0,
+  /** geração 21 — torção dos ombros e da bacia em graus: positivo leva o lado esquerdo à frente */ tw: 0, pw: 0,
 };
 export type Pose = typeof REST; export type Chan = keyof Pose;
 const HOLD = new Set<Chan>(['hRs', 'hLs', 'em', 'mo']);
@@ -90,11 +92,11 @@ export function project(r: Recipe, m: Meas, view: View, P: Pose): Vals {
   // pernas
   for (const q of SIDES) {
     const U = m.U[q], D = m.D[q], pf = P[`f${q}p`], heel = pf < 0 ? (era.old ? Math.sin(-pf * RAD) * 15 : Math.max(Math.sin(-pf * RAD) * 15, (Math.sin(-pf * RAD) * 25 - (1 - Math.cos(pf * RAD)) * 12.8) * Math.abs(sp) + 0.4)) : Math.sin(pf * RAD) * 7, fwd = pf < 0 ? (1 - Math.cos(pf * RAD)) * 10 : 0;
-    let dx = P[`f${q}f`] * leg + fwd - hf, dy = H - m.foot - P[`f${q}u`] * leg - heel, ds = sg(q) * P[`f${q}o`] - P.hs;
+    const twist = P.pw ? sg(q) * Math.sin(P.pw * RAD) * m.hipS * 1.5 : 0; let dx = P[`f${q}f`] * leg + fwd - hf - twist, dy = H - m.foot - P[`f${q}u`] * leg - heel, ds = sg(q) * P[`f${q}o`] - P.hs;
     const R = (U + D) * 0.9995, d0 = Math.hypot(dx, dy, ds), d = clamp(d0, Math.abs(U - D) + 2, R), kk = d / (d0 || 1); dx *= kk; dy *= kk; ds *= kk;
     const pd = Math.hypot(dx, dy), th = Math.atan2(dx, dy) + Math.acos(clamp((U * U + d * d - D * D) / (2 * U * d), -1, 1)), om = Math.atan2(ds, pd);
     const K = aim(X(U * Math.sin(th) * Math.cos(om), U * Math.sin(om)), U * Math.cos(th) * Math.cos(om), U), S = aim(X(dx, ds) - K.x, Math.abs(sp) < 0.2 ? Math.max(dy - K.y, MINF * D * 0.95) : dy - K.y, D), dep = V.base === 'side' ? (q === V.near ? -1 : 2) : 0;
-    o[`thigh${q}.x`] = X(0, sg(q) * m.hipS) + dep; o[`thigh${q}.rotation`] = K.rot; o[`thigh${q}.a.scaleY`] = K.k; o[`shin${q}.y`] = o[`thigh${q}.knee.y`] = U * K.k; o[`thigh${q}.hip.rotation`] = -K.rot; o[`shin${q}.rotation`] = S.rot - K.rot; o[`shin${q}.a.scaleY`] = S.k; o[`foot${q}.y`] = D * S.k;
+    o[`thigh${q}.x`] = X(twist, sg(q) * m.hipS) + dep; o[`thigh${q}.rotation`] = K.rot; o[`thigh${q}.a.scaleY`] = K.k; o[`shin${q}.y`] = o[`thigh${q}.knee.y`] = U * K.k; o[`thigh${q}.hip.rotation`] = -K.rot; o[`shin${q}.rotation`] = S.rot - K.rot; o[`shin${q}.a.scaleY`] = S.k; o[`foot${q}.y`] = D * S.k;
     o[`foot${q}.rotation`] = -pf * Math.abs(sp) - S.rot; const z = (dx + hf) / leg * c, tip = Math.sin(-pf * RAD) * Math.abs(c);
     o[`foot${q}.a.scaleY`] = clamp(1 + tip * (c > 0 ? 0.75 : 0.4) + z * 0.12, 0.6, 1.7); o[`foot${q}.a.scaleX`] = clamp(1 + z * 0.14, 0.85, 1.2);
   }
@@ -117,7 +119,7 @@ export function project(r: Recipe, m: Meas, view: View, P: Pose): Vals {
     const hold = era.rc20 ? 0 : clamp(P[`k${q}`], 0, 1), to = hold > 0 ? reach(m, P, q) : null;
     const dir = (p: number, b: number, t?: V3) => { let f = Math.sin(p * RAD) * Math.cos(b * RAD), u = sg(q) * Math.sin(b * RAD), y = Math.cos(p * RAD) * Math.cos(b * RAD); if (t) { const w = Math.acos(clamp(f * t[0] + u * t[1] + y * t[2], -1, 1)), k = Math.sin(w), i = k < 0.02 ? 1 - hold : Math.sin((1 - hold) * w) / k, j = k < 0.02 ? hold : Math.sin(hold * w) / k; f = f * i + t[0] * j; u = u * i + t[1] * j; y = y * i + t[2] * j; } return { x: X(f, u), y, z: f * c - u * s }; };
     const a = dir(P[`a${q}p`], ab, to?.a), e = dir(P[`e${q}p`], eb, to?.e), least = lerp(MINF, 0.12, hold) /* com alvo, o encurtamento é o verdadeiro: senão a mão falhava o ponto de encontro */, A = aim(a.x, a.y, 1, least), E = clear(q, A, aim(e.x, e.y, 1, least), 1 - hold), pm = hold * clamp(P.pm, 0, 1), H = pm && to ? aim(X(to.h[0], to.h[1]), to.h[2], 1) : null, hz = clamp(1 + (a.z + e.z) * 0.06, 0.86, 1.14);
-    o[`arm${q}.x`] = X(0, sg(q) * m.shS) + (V.base === 'side' ? (q === V.near ? -1.5 : 2) : 0); o[`arm${q}.y`] = (-m.T + m.shY) * tk - P.sh; o[`arm${q}.rotation`] = A.rot - T; o[`arm${q}.a.scaleY`] = A.k; o[`fore${q}.y`] = o[`arm${q}.elbow.y`] = m.AU[q] * A.k; o[`arm${q}.shoulder.rotation`] = T - A.rot; o[`fore${q}.rotation`] = E.rot - A.rot; o[`fore${q}.a.scaleY`] = E.k;
+    o[`arm${q}.x`] = X(P.tw ? sg(q) * Math.sin(P.tw * RAD) * m.shS : 0, sg(q) * m.shS) + (V.base === 'side' ? (q === V.near ? -1.5 : 2) : 0); o[`arm${q}.y`] = (-m.T + m.shY) * tk - P.sh; o[`arm${q}.rotation`] = A.rot - T; o[`arm${q}.a.scaleY`] = A.k; o[`fore${q}.y`] = o[`arm${q}.elbow.y`] = m.AU[q] * A.k; o[`arm${q}.shoulder.rotation`] = T - A.rot; o[`fore${q}.rotation`] = E.rot - A.rot; o[`fore${q}.a.scaleY`] = E.k;
     o[`hand${q}.y`] = m.AD[q] * E.k; o[`hand${q}.rotation`] = P[`h${q}r`] * (V.base === 'back' ? -1 : 1) * (V.base === 'front' || V.base === 'back' ? -sg(q) : 1); o[`hand${q}.hand`] = P[`h${q}s`] + (!era.rc17 && (supinate(handTurn(o, q, V.base)) || (!era.rc18 && V.base === 'front' && P[`h${q}s`] === 3)) ? 7 : 0); if (H) o[`hand${q}.rotation`] += pm * ((((H.rot - E.rot) % 360) + 540) % 360 - 180); // palmas uma contra a outra: a mão tem direção própria
     o[`hand${q}.scaleX`] = hz * (H ? lerp(1, 0.56 + 0.44 * Math.abs(s), pm) : 1); o[`hand${q}.scaleY`] = hz * (era.rc17 ? 1 : 0.74 + 0.26 * Math.min(1, H ? lerp(E.k, H.k, pm) : E.k)); // o antebraço que aponta para quem vê encurta também a mão
   }
@@ -261,12 +263,12 @@ export const ACTIONS: ActDef[] = [
     aLp: [[0, -4], [22, -26], [44, -26], [60, -4], [72, -4]], aLb: [[0, 13], [8, 24], [22, 38], [44, 38], [60, 14], [72, 13]], eLp: [[0, 12], [22, 10], [44, 10], [72, 12]], eLb: [[0, 8], [22, 26], [44, 26], [72, 8]],
     hRs: [[0, 0], [10, 1], [56, 0]], hLs: [[0, 0], [10, 1], [56, 0]], fRf: [[0, 0], [72, 0]], fLf: [[0, 0], [72, 0]], mo: [[0, 0], [6, 9], [20, 0], [52, 9], [66, 0]], em: [[0, 2], [20, 1], [46, 2], [68, 0]], by: [[0, 0], [8, 3], [24, 0], [52, 4], [72, 0]] } },
 ];
-const byAction = new Map<string, ActDef>(), gen = () => (era.rc17 ? 'p' : '') + (era.rc20 ? 'r' : ''), inUse = (a: ActDef) => (era.rc20 ? a : tune(a));
+const byAction = new Map<string, ActDef>(), gen = () => (era.rc17 ? 'p' : '') + (era.rc20 ? 'r' : '') + (era.g20 ? 's' : ''), inUse = (a: ActDef) => (era.rc20 ? a : era.g20 ? tune(a) : tune21(tune(a)));
 /** Ações que se podem juntar por cima de outra, só com os braços e o rosto: «walk+wave» anda e acena. */
 export const OVER: ActionId[] = ['wave', 'talk', 'happy', 'sad', 'angry', 'clap', 'think', 'point', 'laugh'];
 export const splitAction = (id: string): [ActionId, ActionId | null] => { const [a, b] = id.split('+'); return [a as ActionId, (b as ActionId) || null]; };
 export function actionDef(id: ActionId): ActDef {
-  const key = id + '|' + (era.rc20 ? 'r' : ''); let d = byAction.get(key); if (d) return d; const [a, b] = splitAction(id), A = inUse(ACTIONS.find((x) => x.id === a) ?? ACTIONS[0]), B0 = b ? ACTIONS.find((x) => x.id === b) : undefined, B = B0 && (B0.id === A.id ? A : inUse(B0)); d = A;
+  const key = id + '|' + (era.rc20 ? 'r' : '') + (era.g20 ? 's' : ''); let d = byAction.get(key); if (d) return d; const [a, b] = splitAction(id), A = inUse(ACTIONS.find((x) => x.id === a) ?? ACTIONS[0]), B0 = b ? ACTIONS.find((x) => x.id === b) : undefined, B = B0 && (B0.id === A.id ? A : inUse(B0)); d = A;
   if (B && B !== A && !A.whole && !A.mid) { // o ciclo passa a ser um número inteiro de passos, para as pernas não saltarem quando os braços recomeçam
     const m = Math.max(1, Math.round(B.dur / A.dur)), n = Math.max(1, Math.round((A.dur * m) / B.dur)), dur = A.dur * m, kf = [...new Set([...Array.from({ length: m }, (_, i) => A.kf.map((f) => f + i * A.dur)).flat(), ...Array.from({ length: n }, (_, i) => B.kf.map((f) => Math.round(((f + i * B.dur) / (n * B.dur)) * dur))).flat()])].sort((x, y) => x - y), adv = A.advance;
     d = { ...A, id: id as ActionId, n: `${A.n} + ${B.n}`, dur, kf, ch: {}, vch: undefined, fixed: undefined, pose: undefined, mix: { a: A, b: B, m, n }, ...(adv ? { advance: (k: number) => adv(k) * m } : {}) };
@@ -341,12 +343,12 @@ function sway(r: Recipe, m: Meas, view: View, a: ActDef, k: number, dur: number,
 
 // ───────────── sequências ─────────────
 /** Um trecho já colocado no tempo. `w`: quadros da passagem de entrada; `exit`: tem de sair antes do trecho seguinte (levantar-se). */
-export interface Seg { c: Clip; a: ActDef; dur: number; at: number; len: number; w: number; exit: boolean; /** posição na receita; -1 = pausa automática */ ci: number }
+export interface Seg { c: Clip; a: ActDef; dur: number; at: number; len: number; w: number; exit: boolean; /** posição na receita; -1 = pausa automática */ ci: number; /** geração 21: quadros já andados no ciclo quando o trecho começa, para o pé entrar no passo certo */ ph?: number }
 export interface Plan { segs: Seg[]; loop: boolean; /** fim da sequência; com repetição, é o período */ total: number; /** passagem do fim para o início */ tail: number }
 /** Tempo da ação (nas unidades dela) no quadro local `l`. Fora do trecho a ação continua, para a passagem nunca partir de uma pose parada. */
 function timeIn(s: Seg, l: number): number {
   const { a, dur, len } = s, k = dur / a.dur || 1;
-  if (!a.mid) { if (a.whole) { if (l <= 0) return 0; const n = Number.isFinite(len) ? Math.max(1, Math.floor((len + 1) / dur)) : Infinity; if (l >= n * dur) return a.dur; } const x = ((l % dur) + dur) % dur; return x / k; }
+  if (!a.mid) { if (a.whole) { if (l <= 0) return 0; const n = Number.isFinite(len) ? Math.max(1, Math.floor((len + 1) / dur)) : Infinity; if (l >= n * dur) return a.dur; } const x = (((l + (s.ph ?? 0)) % dur) + dur) % dur; return x / k; }
   if (l <= 0) return 0; const [m0, m1] = a.mid, q = midOf(s); if (l < q.i) return q.i > 0 ? (l / q.i) * m0 : m0;
   if (s.exit && l >= len - q.o) return q.o > 0 ? Math.min(a.dur, m1 + ((l - (len - q.o)) / q.o) * (a.dur - m1)) : a.dur; return q.b > 0 ? m0 + (((l - q.i) % q.b) / q.b) * (m1 - m0) : m0;
 }
@@ -361,6 +363,10 @@ function need(A: Pose, B: Pose, fps: number): number {
   let q = 0; for (const c in A) { const h = c as Chan, d = Math.abs(A[h] - B[h]); if (HOLD.has(h)) continue; if (/^[ae][RL]/.test(c)) q = Math.max(q, d / 9.5); else if (/^k[RL]$/.test(c)) q = Math.max(q, d * 13); else if (h === 'si') q = Math.max(q, d * 20); else if (h === 'lean' || h === 'hp') q = Math.max(q, d / 3.4); else if (/^f[RL][fu]$/.test(c) || h === 'hf' || h === 'air' || h === 'hy') q = Math.max(q, 6 + d * 17); else if (/^h[qw]$|roll/.test(c)) q = Math.max(q, d / 2); }
   return Math.round((clamp(q, 6, 24) * fps) / 24);
 }
+/** Entrar no passo: de andar para correr, os dois ciclos cruzam-se com o mesmo pé no chão; de parado, a passagem acaba no primeiro contacto. */
+function enter(A: Seg, B: Seg) {
+  if (!B.a.advance || B.a.whole || B.a.mid) return; const half = B.w / 2; if (A.a.advance && !A.a.whole && !A.a.mid) { const f = ((B.at + half - A.at + (A.ph ?? 0)) / A.dur) % 1; B.ph = Math.round((((f * B.dur - half) % B.dur) + B.dur) % B.dur); } else B.ph = (B.dur - (B.w % B.dur)) % B.dur;
+}
 export function plan(r: Recipe, fps: number): Plan {
   const src = r.clips.map((c, ci) => ({ c, ci })).sort((a, b) => a.c.at - b.c.at), segs: Seg[] = [], put = (c: Clip, ci: number, at: number, len: number) => segs.push({ c, a: actionDef(c.action), dur: cycleDur(c, fps), at, len, w: 0, exit: false, ci }), pause = (at: number, len: number) => put({ id: 'pausa', action: 'idle', speed: 1, power: 1, times: 0, at, blend: 14 }, -1, at, len), loop = !!r.loop && src.length > 1;
   if (!src.length) return { segs, loop: false, total: fps * 2, tail: 0 };
@@ -372,7 +378,7 @@ export function plan(r: Recipe, fps: number): Plan {
   });
   segs.forEach((s, i) => { s.exit = !!s.a.mid && Number.isFinite(s.len) && (i < segs.length - 1 || loop); });
   const wOf = (A: Seg, B: Seg, f: number, bat: number) => { const x = Math.max(((B.ci < 0 ? 14 : B.c.blend || 12) * fps) / 24, need(poseOf(A, f, 'side'), poseAt(B.a, timeIn(B, 0), B.c.power, 'side'), fps)); void bat; return Math.round(x); };
-  segs.forEach((s, i) => { if (i) s.w = Math.max(1, Math.round(Math.min(wOf(segs[i - 1], s, s.at, s.at), s.a.mid ? midOf(s).i : Infinity, s.a.whole ? s.dur * 0.14 + 4 : Infinity, s.len * 0.7))); });
+  segs.forEach((s, i) => { if (i) s.w = Math.max(1, Math.round(Math.min(wOf(segs[i - 1], s, s.at, s.at), s.a.mid ? midOf(s).i : Infinity, s.a.whole ? s.dur * 0.14 + 4 : Infinity, s.len * 0.7))); if (i && !era.g20) enter(segs[i - 1], s); });
   const L = segs[segs.length - 1], total = Number.isFinite(L.len) ? L.at + L.len : L.at + (L.a.mid ? midOf(L).i + midOf(L).b : L.dur * Math.max(1, Math.ceil(L.w / L.dur))); let tail = 0;
   if (loop) { tail = Math.round(Math.min(wOf(L, segs[0], total, total), (L.len - L.w) * 0.8, L.a.whole ? L.dur * 0.2 : Infinity)); if (segs[0].a.mid || segs[0].a.whole || L.exit) tail = Math.max(2, Math.min(tail, 14)); }
   return { segs, loop, total, tail };
@@ -392,7 +398,7 @@ export function mixPose(A: Pose, B: Pose, t: number): Pose {
 function pieces(s: Seg, b: Baked): [number, number, number, number][] { // [origem0, origem1, destino0, destino1]
   const o: [number, number, number, number][] = [], end = Number.isFinite(s.len) ? s.at + s.len : s.at + (s.a.mid ? midOf(s).i + midOf(s).b : s.dur * (Math.max(1, Math.ceil(s.w / s.dur)) + 1));
   if (s.a.mid) { const q = midOf(s), k = b.dur / s.a.dur, [m0, m1] = s.a.mid; o.push([0, m0 * k, s.at, s.at + q.i]); for (let i = 0; i < (Number.isFinite(q.n) ? q.n : 1); i++) o.push([m0 * k, m1 * k, s.at + q.i + i * q.b, s.at + q.i + (i + 1) * q.b]); if (q.o) o.push([m1 * k, b.dur, s.at + s.len - q.o, s.at + s.len]); return o; }
-  for (let x = s.at; x < end; x += s.dur) o.push([0, b.dur, x, x + s.dur]); return o;
+  for (let x = s.at - (s.ph ?? 0); x < end; x += s.dur) o.push([0, b.dur, x, x + s.dur]); return o;
 }
 /** Passagens já projetadas: mudar a duração de uma ação não refaz as das outras. */
 const passes = new Map<string, Vals[]>();
@@ -413,6 +419,7 @@ export function compose(r: Recipe, fps: number, facing = 0, views: View[] = view
       const i = k.lastIndexOf('.'), part = k.slice(0, i), prop = k.slice(i + 1); if (part === 'shadow' && shared && shared !== v) continue;
       const t = line(k); if (t) put(part === 'shadow' ? 'shadow' : part === 'rig' ? v : `${v}/${part}`, prop, t);
     }
+    if (!era.g20 && vb !== 'back') for (const q of vb === 'side' ? [VIEWS[v].near] : SIDES) { const row = out[`${v}/eye${q}`] ??= {}, has = row.eye, spots = S.filter((s) => s.a.advance && !s.a.mix); if (!spots.length) { if (!Object.keys(row).length) delete out[`${v}/eye${q}`]; continue; } const z = fps / 24; if (N === 1 && !pl.loop) { if (!has) row.eye = { k: BLINKS.map(([f, x]) => ({ f: Math.round(f * z), v: x, i: 'hold' })), cycle: 'loop' }; continue; } const keys = new Map((has?.k ?? [{ f: 0, v: 0, i: 'hold' as const }]).map((k) => [k.f, { ...k }])); for (const s of spots) { const a = s.at + s.w + 4, b = Math.min(s.at + s.len, pl.total) - 8; for (let c = a; c < b; c += 96 * z) for (const [f, x] of BLINKS) { const g = Math.round(c + f * z); if (g < b && !keys.has(g)) keys.set(g, { f: g, v: x, i: 'hold' }); } } row.eye = { ...(has ?? {}), k: [...keys.values()].sort((x, y) => x.f - y.f) }; }
     shared ??= v;
     function line(k: string): Track | null {
       const disc = DISCRETE.test(k), rot = /rotation$/.test(k), one = N === 1 && !pl.loop; // a viragem da mão segue o braço também durante as passagens

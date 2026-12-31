@@ -4,7 +4,7 @@ import {askName} from './naming';
 import FoxMark from '../brand/FoxMark';
 import {PartList, Precision} from './Precision';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { isDrawSafe, reviewEpisode, shotCursor, togglePlayAction, useApp, useUI, type MenuItem, type Mode, type Panel, type ToolId } from '../core/store';
+import { isDrawSafe, reviewEpisode, togglePlayAction, useApp, useUI, type MenuItem, type Mode, type Panel, type ToolId } from '../core/store';
 import Canvas from './Canvas';
 import Timeline, { Transport } from './Timeline';
 import Toolbar, { TOOLS, toolName } from './Toolbar';
@@ -23,11 +23,11 @@ import { t } from '../i18n';
 import { MenuBar, StatusBar, fitView } from './MenuBar';
 import { Ic } from './Icons';
 import { ColorDockProvider, ColorDockSlot } from './ColorDock';
-import { flatShots, evalShot, locateFlat } from '../engine/scene';
+import { flatShots, evalShot } from '../engine/scene';
 import { clearPreviewCache } from '../engine/scene';
-import { assetURL } from '../io/assets';
 import { centerPivot } from '../core/scale';
-import { decodeAsset, Player } from '../io/audio';
+import { soundsOf } from '../io/mixer';
+import { attachTransport, warmSounds } from './transport';
 import { copyLook, pasteLook } from './styleMenu';
 import { TextAnimSheet } from './TextAnim';
 import { copyKeys, deleteObjs, deleteKeys, duplicateObjs, groupAny, keyPose, pasteKeys, shotOf, topLevel } from '../core/ops';
@@ -43,77 +43,11 @@ const BODY = { layers: memo(LayersPanel), props: memo(PropsPanel), rig: memo(Rig
 
 function useWide() { const [w, setW] = useState(innerWidth >= 900); useEffect(() => { const f = () => setW(innerWidth >= 900); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []); return w; }
 
+/** Relógio da reprodução e som: vivem em transport.ts, fora do React. Aqui só se ligam e se descodifica o som com antecedência. */
 function usePlayback() {
-  const playing = useApp((s) => s.playing), playSpeed = useApp((s) => s.speed), scope = useApp((s) => s.playScope), repeat = useApp((s) => s.loopMode), range = useApp((s) => s.range);
-  const player = useRef(new Player());
-  useEffect(() => {
-    const cur0 = useApp.getState();
-    if (!playing || !cur0.project) {
-      player.current.stop();
-      const r = cur0.review; if (r && !playing) useApp.setState({ review: null, playScope: r.scope });
-      return;
-    }
-    const S0 = useApp.getState(), project0 = S0.project!, fps = project0.fps, speed = S0.speed, sc = S0.playScope === 'all';
-    let fl = flatShots(project0);
-    const total = fl.reduce((a, x) => a + x.shot.dur, 0);
-    const lo = S0.range ? S0.range[0] : 0, hi = S0.range ? S0.range[1] : (sc ? total - 1 : S0.shot().dur - 1), len = Math.max(1, hi - lo + 1);
-    const toGlobal = (f: number, sid: string) => (fl.find((x) => x.shot.id === sid)?.start ?? 0) + f;
-    let pos0 = sc ? toGlobal(S0.frame, S0.shotId) : S0.frame;
-    if (S0.playEnded || pos0 < lo || pos0 >= hi + 1) pos0 = lo;
-    let t0 = performance.now(), raf = 0, lastApplied = -1, alive = true, internal = false, curShot = S0.shotId;
-    const aud = project0.audio; let buf: AudioBuffer | null = null;
-    const startAudio = (gpos: number) => { if (buf && aud && !aud.mute && useApp.getState().loopMode !== 'pingpong') player.current.start(buf, aud.offset / fps, gpos / fps, aud.volume, undefined, speed); };
-    if (aud && !aud.mute) { const d = assetURL(aud.asset); if (d) decodeAsset(aud.asset, d).then((b) => { buf = b; if (alive && useApp.getState().playing) startAudio(sc ? pos0 : toGlobal(pos0, curShot)); }).catch((e) => useApp.getState().toast('Áudio: ' + e.message, 'err')); }
-
-    // Se a pessoa arrasta ou salta na timeline enquanto toca, o relógio acompanha o novo quadro (não puxa para trás).
-    const unsub = useApp.subscribe((s, prev) => {
-      if (!alive || internal || !s.playing || !s.project) return;
-      if (s.frame === prev.frame && s.shotId === prev.shotId) return;
-      fl = flatShots(s.project);
-      pos0 = sc ? toGlobal(s.frame, s.shotId) : s.frame; t0 = performance.now(); lastApplied = Math.floor(pos0); curShot = s.shotId;
-      if (s.playEnded) useApp.setState({ playEnded: false });
-      startAudio(sc ? pos0 : toGlobal(pos0, curShot));
-    });
-
-    const tick = (now: number) => {
-      if (!alive) return;
-      const sNow = useApp.getState(), modeNow = sNow.loopMode;
-      const el = ((now - t0) / 1000) * speed * fps; let pos = pos0 + Math.max(0, el);
-      if (modeNow === 'pingpong') { const span = Math.max(1, hi - lo), m = Math.floor(pos - lo) % (2 * span); pos = len === 1 ? lo : lo + Math.min(m, 2 * span - m); }
-      else if (pos >= hi + 1) {
-        if (modeNow === 'once') {
-          internal = true;
-          if (sc) { const loc = locateFlat(fl, hi); if (loc) useApp.setState({ playing: false, playEnded: true, frame: loc.f, shotId: loc.fs.shot.id }); else useApp.setState({ playing: false, playEnded: true }); }
-          else useApp.setState({ playing: false, playEnded: true, frame: hi });
-          internal = false;
-          player.current.stop();
-          return;
-        }
-        pos = lo + ((pos - lo) % len); pos0 = pos; t0 = now; startAudio(sc ? pos : toGlobal(pos, curShot));
-      }
-      const f = Math.floor(pos);
-      if (f !== lastApplied) {
-        lastApplied = f;
-        internal = true;
-        if (sc) {
-          const loc = locateFlat(fl, f);
-          if (loc && loc.fs.shot.id !== useApp.getState().shotId) useApp.setState({ ...shotCursor(loc.fs.shot.id, loc.f) });
-          else if (loc) useApp.setState({ frame: loc.f });
-        } else useApp.setState({ frame: f });
-        internal = false;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    internal = true;
-    if (pos0 !== (sc ? toGlobal(S0.frame, S0.shotId) : S0.frame)) {
-      if (sc) { const loc = locateFlat(fl, pos0); if (loc) useApp.setState({ frame: loc.f, shotId: loc.fs.shot.id }); }
-      else useApp.setState({ frame: pos0 });
-    }
-    lastApplied = Math.floor(pos0); curShot = useApp.getState().shotId;
-    internal = false;
-    raf = requestAnimationFrame(tick);
-    return () => { alive = false; cancelAnimationFrame(raf); unsub(); player.current.stop(); };
-  }, [playing, playSpeed, scope, repeat, range]);
+  const key = useApp((s) => (s.project ? soundsOf(s.project).map((c) => c.asset).join() : ''));
+  useEffect(() => attachTransport(), []);
+  useEffect(() => { if (!key) return; const id = setTimeout(warmSounds, 250); return () => clearTimeout(id); }, [key]);
 }
 
 function useKeys() {
@@ -340,7 +274,7 @@ export default function Studio() {
             {!wide && <ColorDockSlot />}
             {/* Ferramenta Pivô com um objeto: joystick de pivô sempre disponível, mesmo com painel aberto */}
             {S.tool==='pivot'&&S.sel.length===1&&S.viewMode==='edit'&&!S.penActive&&<section className="compactVA pivotPad" aria-label={t('Joystick do pivô')}><Precision key={'pv'+S.sel[0]} pivotOnly/></section>}
-            {!wide && !low && S.panelOpen && <div className="panel mobilePanel" data-panel={S.panel} style={{ height: S.panel === 'layers' ? 'auto' : panelH ? panelH : S.panel === 'props' ? 'clamp(200px,30dvh,310px)' : 'clamp(160px,25dvh,250px)', borderLeft: 0, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column' }}>
+            {!wide && !low && S.panelOpen && <div className="panel mobilePanel" data-panel={S.panel} style={{ height: S.panel === 'layers' ? 'auto' : panelH ? panelH : S.panel === 'props' ? 'clamp(200px,30dvh,310px)' : S.panel === 'proj' ? 'clamp(230px,40dvh,430px)' : 'clamp(160px,25dvh,250px)', borderLeft: 0, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column' }}>
               {S.panel !== 'layers' && <div className="panelResGrip" role="separator" aria-label={t('Redimensionar painel')} title={t('Arraste para mudar a altura do painel')} onPointerDown={(e) => { e.preventDefault(); const y0 = e.clientY, h0 = e.currentTarget.parentElement!.getBoundingClientRect().height; e.currentTarget.setPointerCapture(e.pointerId); const mv = (ev: PointerEvent) => setPanelH(Math.max(130, Math.min(Math.round(innerHeight * 0.68), Math.round(h0 + (y0 - ev.clientY))))); const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); try { const h = document.querySelector('.mobilePanel')?.clientHeight; if (h) localStorage.setItem('va-panelH', String(h)); } catch { /* */ } }; addEventListener('pointermove', mv); addEventListener('pointerup', up); }} />}{S.panel!=='layers'&&(()=>{const [,l,ic]=PANELS.find(([id])=>id===S.panel)??PANELS[0];return <PanelHead icon={ic} title={t(l)}/>})()}{panelBody}</div>}
             {bottomBar}
             {!wide && S.mode==='draw' && !S.panelOpen && <div className="drawStatus" aria-live="polite"><span>{toolName(S.tool)}</span>{S.parts&&<b>{S.tool==='select'?'Partes ativo':'Partes em pausa'}</b>}</div>}

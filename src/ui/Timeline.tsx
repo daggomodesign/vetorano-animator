@@ -17,6 +17,7 @@ import { evalShot, flatShots } from '../engine/scene';
 import { timecode } from '../core/util';
 import { assetURL } from '../io/assets';
 import { decodeAsset, peaks } from '../io/audio';
+import { editSounds, soundsOf } from '../io/mixer';
 import { exprValid, cycleFrame, bakeCycle, evalTrack, setKey } from '../engine/anim';
 import type { InterpT, Shot } from '../core/types';
 import CurveEditor from './Curves';
@@ -323,7 +324,7 @@ function PlayheadFlag({ LW, pxf }: { LW: number; pxf: number }) {
 
 function LayersView() {
   const project = useApp((s) => s.project)!, shotId = useApp((s) => s.shotId), sel = useApp((s) => s.sel), keySel = useApp((s) => s.keySel), filter = useApp((s) => s.tlFilter), range = useApp((s) => s.range), set = useApp((s) => s.set);
-  const shot = shotOf(project, shotId), fps = project.fps, aud = project.audio, cur = flatShots(project).find((x) => x.shot.id === shotId)!;
+  const shot = shotOf(project, shotId), fps = project.fps, first = soundsOf(project)[0], aud = first ? { asset: first.asset, name: soundsOf(project).length > 1 ? `${first.name} +${soundsOf(project).length - 1}` : first.name, offset: first.start, volume: first.vol, mute: !!first.mute } : null, cur = flatShots(project).find((x) => x.shot.id === shotId)!;
   const [pxf, setPxfS] = useState(PXF), [multi, setMulti] = useState(false), [wide, setWide] = useState(true), [audioSel, setAudioSel] = useState(false);
   const [open, setOpenS] = useState<Set<string>>(() => (OPEN_MEMO.shot === shotId ? new Set(OPEN_MEMO.set) : new Set()));
   const [view, setView] = useState({ top: 0, h: 300 });
@@ -457,7 +458,7 @@ function LayersView() {
         const df = clampN(Math.round(dx / q2.pxf), -minF, Math.max(0, q2.shot.dur - 1 - maxF));
         if (df !== g2.df) { if (!g2.started) { st2.begin(); g2.started = true; } g2.df = df; st2.live((p) => { moveKeys(shotOf(p, st2.shotId), g2.sel, df); }); st2.set({ keySel: g2.sel.map((s: KeySel) => ({ ...s, f: s.f + df })) }); st2.setFrame(minF + df); }
       } else if (g2.kind === 'audio' && g2.armed) {
-        const df = Math.round(dx / q2.pxf); if (!g2.started) { st2.begin(); g2.started = true; } st2.live((p) => { if (p.audio) p.audio.offset = g2.off0 + df; });
+        const df = Math.round(dx / q2.pxf); if (!g2.started) { st2.begin(); g2.started = true; } st2.live((p) => editSounds(p, (l) => { if (l[0]) l[0].start = Math.max(0, g2.off0 + df); }));
       }
     };
     const upH = (ev: PointerEvent) => {

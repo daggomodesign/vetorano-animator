@@ -5,7 +5,7 @@ import { newObj, newShot, descendants } from '../engine/scene';
 import { upgradeRig } from '../core/upgrade';
 import { mkPath } from '../engine/geom';
 import { uid } from '../core/util';
-import { WALK_ADVANCE, WALK_FRAMES, walkTracks } from './walk';
+import { runTracks, WALK_ADVANCE, WALK_FRAMES, walkTracks } from './walk';
 
 export type Cut = 'estafeta' | 'corredor' | 'estudante' | 'executivo' | 'ciclista' | 'fotografa' | 'skatista';
 export interface CharStyle { name: string; skin: string; hair: string; top: string; bottom: string; shoes: string; accent: string; hairStyle: 'short' | 'long' | 'bun' | 'spiky' | 'cap'; cut?: Cut; scale?: number }
@@ -258,10 +258,6 @@ const mk = (rules: Record<string, Record<string, KF[]>>, rel: string[] = []): Mo
 
 const walkArm: KF[] = [[0, 30], [12, -30], [24, 30]];
 const walkFore: KF[] = [[0, -20], [12, -40], [24, -20]];
-const runThigh: KF[] = [[0, -58], [8, 58], [16, -58]];
-const runShin: KF[] = [[0, 20], [4, 8], [8, 14], [12, 105], [16, 20]];
-const runArm: KF[] = [[0, 62], [8, -62], [16, 62]];
-const runFore: KF[] = [[0, -85], [8, -100], [16, -85]];
 
 export const MOTIONS: MotionPreset[] = [
   {
@@ -277,14 +273,11 @@ export const MOTIONS: MotionPreset[] = [
   },
   {
     id: 'run', name: 'Corrida', dur: 16, loop: true, license: 'Original — CC0', builtin: true,
-    tracks: mk({
-      hips: { y: [[0, -140], [4, -126], [8, -140], [12, -126], [16, -140]] }, torso: { rotation: [[0, 14], [8, 16], [16, 14]] }, head: { rotation: [[0, -8], [8, -10], [16, -8]] },
-      thighL: { rotation: runThigh }, thighR: { rotation: [[0, 58], [8, -58], [16, 58]] },
-      shinL: { rotation: runShin }, shinR: { rotation: [[0, 14], [4, 105], [8, 20], [12, 8], [16, 14]] },
-      footL: { rotation: [[0, 10], [8, -20], [16, 10]] }, footR: { rotation: [[0, -20], [8, 10], [16, -20]] },
-      armL: { rotation: runArm }, armR: { rotation: [[0, -62], [8, 62], [16, -62]] },
-      foreL: { rotation: runFore }, foreR: { rotation: [[0, -100], [8, -85], [16, -100]] },
-    }),
+    tracks: { ...mk({
+      torso: { rotation: [[0, 15], [2, 18], [6, 13], [10, 18], [14, 13], [16, 15]] }, head: { rotation: [[0, -9], [3, -12], [7, -7], [11, -12], [15, -7], [16, -9]] },
+      armL: { rotation: [[0, 50], [1, 52], [9, -44], [16, 50]] }, armR: { rotation: [[0, -42], [1, -44], [9, 52], [16, -42]] },
+      foreL: { rotation: [[0, -78], [2, -74], [10, -112], [16, -78]] }, foreR: { rotation: [[0, -110], [2, -112], [10, -74], [16, -110]] },
+    }), ...runTracks() },
   },
   {
     id: 'idle', name: 'Respiração (repouso)', dur: 48, loop: true, license: 'Original — CC0', builtin: true,
