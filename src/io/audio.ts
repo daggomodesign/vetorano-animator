@@ -9,35 +9,19 @@ export function getCtx(): AudioContext | null {
     return ctx;
   } catch { return null; }
 }
-const bufCache = new Map<string, AudioBuffer>();
+// Som descodificado, por ficheiro. O limite é de memória, não de quantidade: com várias faixas, guardar só duas obrigava a
+// descodificar tudo outra vez a cada «Reproduzir», e era daí que vinha parte do atraso.
+const bufCache = new Map<string, AudioBuffer>(), pending = new Map<string, Promise<AudioBuffer>>();
+const weight = (b: AudioBuffer) => b.length * b.numberOfChannels * 4, ROOM = () => ((navigator as any).deviceMemory && (navigator as any).deviceMemory <= 4 ? 160 : 320) * 1048576;
+export const cachedBuffer = (id: string) => bufCache.get(id);
 export async function decodeAsset(id: string, dataURL: string): Promise<AudioBuffer> {
-  const hit = bufCache.get(id); if (hit) return hit;
+  const hit = bufCache.get(id); if (hit) { bufCache.delete(id); bufCache.set(id, hit); return hit; } const wait = pending.get(id); if (wait) return wait;
   const c = getCtx(); if (!c) throw new Error('Web Audio API indisponível neste navegador.');
-  const bytes = dataURLToBytes(dataURL);
-  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  const buf = await c.decodeAudioData(ab);
-  // Keep a long decoded film from accumulating once per template copy.
-  if(bufCache.size>=2)bufCache.delete(bufCache.keys().next().value!);
-  bufCache.set(id, buf); return buf;
-}
-export class Player {
-  private src: AudioBufferSourceNode | null = null;
-  private gain: GainNode | null = null;
-  /** posSec = posição da linha temporal (s) em que o áudio começa; fromSec = posição atual de reprodução */
-  start(buf: AudioBuffer, audioStartSec: number, fromSec: number, volume: number, dest?: AudioNode, rate=1) {
-    this.stop();
-    const c = getCtx(); if (!c) return;
-    if (c.state === 'suspended') c.resume().catch(() => {});
-    const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value=rate;
-    const g = c.createGain(); g.gain.value = volume;
-    s.connect(g); g.connect(dest ?? c.destination);
-    const rel = fromSec - audioStartSec;
-    if (rel >= buf.duration) return;
-    if (rel >= 0) s.start(0, rel); else s.start(c.currentTime + -rel/rate, 0);
-    this.src = s; this.gain = g;
-  }
-  setVolume(v: number) { if (this.gain) this.gain.gain.value = v; }
-  stop() { try { this.src?.stop(); } catch { /* já parado */ } this.src?.disconnect(); this.gain?.disconnect(); this.src = null; this.gain = null; }
+  const job = (async () => {
+    const bytes = dataURLToBytes(dataURL), buf = await c.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    let sum = weight(buf); for (const b of bufCache.values()) sum += weight(b); for (const k of [...bufCache.keys()]) { if (sum <= ROOM() || bufCache.size < 2) break; sum -= weight(bufCache.get(k)!); bufCache.delete(k); }
+    bufCache.set(id, buf); return buf;
+  })().finally(() => pending.delete(id)); pending.set(id, job); return job;
 }
 export function peaks(buf: AudioBuffer, n: number): number[] {
   const d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / n)), out: number[] = [];
