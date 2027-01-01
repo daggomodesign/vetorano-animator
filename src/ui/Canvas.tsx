@@ -29,6 +29,7 @@ import { hollowAt, stackAt } from '../core/layers';
 import { AngleTag, handleReach, JoinOverlay, nearestHandle, rigHandles, RigOverlay, Rivets, SpotOverlay, type Handle } from './rigStage';
 import { layTags, placeTags, puppetItems, PuppetOptions, puppetParts, PuppetStrings, PuppetTags, spotOf, type PupItem, type PupPart, type PupTag } from './Puppet';
 import { Ic } from './Icons';
+import { DesignGuides } from '../design/DesignUI';
 import { continuable, DRAWING, gripsOf, ownBox, recenter, stretch, StretchOverlay, stretchy } from './stretch';
 import { attachTo, joinPick, makeBend } from './RigBar';
 import { askName } from './naming';
@@ -1377,6 +1378,7 @@ export default function Canvas() {
           {viewMode === 'edit' && <path d={`M${vx0} ${vy0}H${vx1}V${vy1}H${vx0}Z M0 0V${H}H${W}V0Z`} fillRule="evenodd" fill="rgba(60,66,80,.28)" pointerEvents="none" />}
           {viewMode === 'edit' && snap.show && <rect x={0} y={0} width={W} height={H} fill={`url(#${gridId})`} pointerEvents="none" />}
           {viewMode === 'edit' && guides.map((g) => <g key={g.id}><line x1={g.axis === 'v' ? g.pos : vx0} x2={g.axis === 'v' ? g.pos : vx1} y1={g.axis === 'h' ? g.pos : vy0} y2={g.axis === 'h' ? g.pos : vy1} stroke="#18b6d6" strokeWidth={k} pointerEvents="none" /><line data-guide={g.id} data-axis={g.axis} x1={g.axis === 'v' ? g.pos : vx0} x2={g.axis === 'v' ? g.pos : vx1} y1={g.axis === 'h' ? g.pos : vy0} y2={g.axis === 'h' ? g.pos : vy1} stroke="transparent" strokeWidth={14 * k} style={{ cursor: g.axis === 'v' ? 'ew-resize' : 'ns-resize' }} /></g>)}
+          {viewMode === 'edit' && project && <DesignGuides project={project} k={k} />}
           {viewMode === 'edit' && shot.camIris?.enabled && (tool === 'camera' || S.sceneFxEdit || mode !== 'draw') && (() => { const cmF = mul(localMat({ x: W / 2, y: H / 2, rotation: -ev.cam.rotation, scaleX: ev.cam.zoom, scaleY: ev.cam.zoom }), localMat({ x: -ev.cam.x, y: -ev.cam.y, rotation: 0, scaleX: 1, scaleY: 1 })); return <g transform={mstr(inv(cmF))} pointerEvents="none"><path data-cam-iris-edit="" d={irisPathD(shot, ev.cam, W, H)} fill="none" stroke="var(--c-cam)" strokeWidth={2.2 * k} strokeDasharray={`${7 * k} ${5 * k}`} opacity="0.85" /></g>; })()}
           {viewMode === 'edit' && tool === 'camera' && shot.camIris?.shape === 'path' && shot.camIris.path?.n.length ? (() => { const mOut = irisNodeMatrix(shot, ev.cam, W, H), cmF = mul(localMat({ x: W / 2, y: H / 2, rotation: -ev.cam.rotation, scaleX: ev.cam.zoom, scaleY: ev.cam.zoom }), localMat({ x: -ev.cam.x, y: -ev.cam.y, rotation: 0, scaleX: 1, scaleY: 1 })), wM = mul(inv(cmF), mOut); return <g>{shot.camIris.path.n.map((nd, i) => { const [wx, wy] = ap(wM, nd.x, nd.y); return <g key={i} data-iris-node={i} style={{ cursor: 'move' }}><circle cx={wx} cy={wy} r={18 * k} fill="transparent" /><circle cx={wx} cy={wy} r={6.5 * k} fill="var(--c-cam)" stroke="#fff" strokeWidth={1.6 * k} /></g>; })}</g>; })() : null}
           {viewMode === 'edit' && (

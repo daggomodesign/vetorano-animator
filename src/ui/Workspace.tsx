@@ -152,6 +152,7 @@ export default function Workspace() {
     const r = e.currentTarget.getBoundingClientRect();
     S.set({ menu: { x: r.right - 220, y: r.bottom, title: t('Menu'), items: [
       { label: 'Creator Lab', icon: 'lab', hint: t('Monte um personagem e anime-o'), run: () => goLab() },
+      { label: 'Design Studio', icon: 'rect', hint: t('Thumbnails, banners, cartazes e artes com personagens'), run: () => S.openDialog('design') },
       { label: t('Manual e tutorial'), icon: 'help', sep: true, hint: t('como desenhar, animar e usar a Marionete'), run: () => S.openDialog('docs') },
       { label: t('Preferências…'), icon: 'props', hint: t('idioma, tema, toque, lupa'), run: () => S.openDialog('settings') },
       { label: t('Versões e recuperação'), icon: 'undo', hint: t('recuperar trabalho não guardado'), run: () => S.openDialog('recover') },
@@ -177,6 +178,7 @@ export default function Workspace() {
                   <span className="home-last-thumb">{list[0].thumb ? <img src={list[0].thumb} alt="" /> : <Ic n="film" s={18} />}</span>
                   <span className="home-last-text"><strong>{t('Continuar o último')}</strong><small>{list[0].name}</small></span><Ic n="right" s={17} /></button>}
                 <button className="desk-button home-lab" onClick={() => goLab()}><Ic n="lab" s={17} /><span className="home-last-text"><strong>Creator Lab</strong><small>{t('Monte um personagem e anime-o')}</small></span><Ic n="right" s={17} /></button>
+                <button className="desk-button home-lab home-design" onClick={() => S.openDialog('design')}><Ic n="rect" s={17} /><span className="home-last-text"><strong>Design Studio</strong><small>{t('Thumbnails, banners, cartazes e artes com personagens')}</small></span><Ic n="right" s={17} /></button>
               </div>
               {formats}
             </section>

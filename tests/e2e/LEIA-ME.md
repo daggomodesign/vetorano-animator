@@ -12,3 +12,4 @@ As que importam módulos usam o servidor de desenvolvimento em `http://127.0.0.1
 | `resistencia.mjs` | o template «Um passeio» com o processador a um quarto: quadros por segundo, saltos a tocar, sincronia no fim e memória |
 | `compatibilidade.mjs` | projetos gravados pela RC20 abertos na 1.0, quadro a quadro |
 | `perfil.mjs` | onde se gasta o tempo da reprodução |
+| `v101.mjs` | 1.0.1: PNG (fundo original/transparente, píxeis, 2×, 3000 px, recusa de 9000 px, nitidez vetorial, guias fora do ficheiro, quadro animado, recorte da moldura) e a interface no desktop e por toque (Design Studio, guias, objetos, exportação pela interface, gravar/reabrir, template antigo) |

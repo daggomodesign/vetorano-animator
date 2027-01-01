@@ -4,6 +4,12 @@ import { useApp } from '../core/store';
 import { t } from '../i18n';
 
 const PT: { id: string; title: string; body: React.ReactNode }[] = [
+  { id: 'v101', title: 'Novidades da 1.0.1', body: <>
+    <p><b>PNG do quadro.</b> Em <b>Exportar › PNG — imagem do quadro selecionado</b>, escolha <b>Fundo original</b> ou <b>Transparente</b> e a resolução (tamanho do projeto, 2×, 720p, 1080p, 4K ou personalizada até 8192 px). O enquadramento é mantido e os vetores são desenhados de novo na resolução escolhida. Guias e controlos do editor nunca entram no ficheiro.</p>
+    <p><b>Design Studio.</b> No início, toque em <b>Design Studio</b> para criar thumbnails, banners, imagens de perfil, artes para redes sociais, cartazes ou um tamanho personalizado. Abre no mesmo editor, com camadas, textos, formas, imagens e a biblioteca de personagens, e grava como um projeto normal. O botão <b>Design Studio</b> no topo do editor liga e desliga as guias.</p>
+    <p><b>Banner do YouTube.</b> 2560 × 1440 px com a área segura central de 1546 × 423 px e guias de TV, PC, tablet e celular. As áreas por dispositivo são aproximadas: o recorte real depende do ecrã e da janela.</p>
+    <p><b>Objetos de apresentação (experimental).</b> Em <b>Inserir › Objetos de apresentação</b> (ou no menu do projeto, no telemóvel): gráficos de barras, linha e pizza, molduras com imagem recortada, caixa de destaque, seta e cartão de número. Edite-os em <b>Propriedades › Apresentação</b>; «Animar (exemplo)» cria chaves normais, que pode ajustar na timeline. «Criar plano com exemplos animados» mostra as quatro animações de exemplo.</p>
+  </> },
   { id: 'v100', title: 'Novidades da 1.0.0', body: <>
     <p>Em <b>Composição</b>, o painel <b>Projeto</b> tem quatro partes: <b>Planos</b>, <b>Cenário</b>, <b>Câmera</b> e <b>Som</b>. Para ver tudo a trabalhar junto, abra o template <b>Um passeio</b>.</p>
     <p><b>Cenário.</b> Escolha um ambiente e a hora do dia. Se houver um personagem do Creator Lab a andar no lugar, o chão passa a seguir-lhe o passo. Em <b>Movimento</b> pode usar velocidade livre, e «Acertar a duração do plano ao loop» faz o último quadro ligar ao primeiro. Em <b>Camadas</b>, «Editar» abre uma camada no palco e as repetições acompanham. Em <b>Vida</b>, qualquer objeto pode balançar, girar, piscar ou boiar.</p>

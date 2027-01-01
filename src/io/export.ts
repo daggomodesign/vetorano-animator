@@ -434,13 +434,32 @@ export async function verifyBlob(kind: string, blob: Blob): Promise<{ ok: boolea
   } catch (e: any) { return { ok: false, msg: 'Falha na verificação: ' + e.message }; }
 }
 
-export async function exportStillPNG(p: Project, g: number, height = 720): Promise<{ blob: Blob; name: string; details: string[] }> {
-  const { w, h } = outSize(p, height as ExportCfg['height']);
-  const svg = frameSVG(p, g, { quality: 'full', exporting: true, assets: assetURL, transitions: true, outW: w, outH: h });
+/** Limites da exportação de imagem: acima disto muitos navegadores (sobretudo no Android) devolvem uma tela vazia ou falham sem aviso. */
+export const STILL_MAX_SIDE = 8192, STILL_MAX_PIXELS = 40e6, STILL_SAFE_PIXELS = 16.7e6;
+export interface StillOpts { width?: number; height?: number; /** 'transparent': sem o fundo do plano */ bg?: 'original' | 'transparent'; transitions?: boolean }
+/** Dimensões finais mantendo o enquadramento do projeto (a proporção do palco). Devolve também o erro de validação, se houver. */
+export function stillSize(p: Project, o: StillOpts): { w: number; h: number; error: string; warn: string } {
+  const ar = p.width / p.height; let w = Math.round(Number(o.width) || 0), h = Math.round(Number(o.height) || 0);
+  if (w > 0 && !(h > 0)) h = Math.round(w / ar); else if (h > 0 && !(w > 0)) w = Math.round(h * ar); else if (!(w > 0) && !(h > 0)) { w = p.width; h = p.height; }
+  let error = '';
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 16 || h < 16) error = 'Resolução demasiado pequena: use pelo menos 16 px por lado.';
+  else if (w > STILL_MAX_SIDE || h > STILL_MAX_SIDE) error = `Resolução demasiado grande: o máximo é ${STILL_MAX_SIDE} px por lado.`;
+  else if (w * h > STILL_MAX_PIXELS) error = `Resolução demasiado grande: ${(w * h / 1e6).toFixed(1)} megapíxeis (máximo ${STILL_MAX_PIXELS / 1e6}).`;
+  const warn = !error && w * h > STILL_SAFE_PIXELS ? 'Acima de 16,7 megapíxeis alguns telemóveis não conseguem criar a imagem; se falhar, reduza a resolução.' : '';
+  return { w, h, error, warn };
+}
+/** PNG do quadro `g` (global). Vetores, textos e efeitos são rasterizados uma única vez, já no tamanho pedido: nunca se amplia um bitmap.
+ *  `opts` pode ser só a altura (compatível com a 1.0.0). Guias, seleção e outros controlos do editor não fazem parte do SVG do quadro. */
+export async function exportStillPNG(p: Project, g: number, opts: number | StillOpts = 720): Promise<{ blob: Blob; name: string; details: string[] }> {
+  const o: StillOpts = typeof opts === 'number' ? { height: opts } : opts;
+  const { w, h, error } = stillSize(p, o); if (error) throw new Error(error);
+  const alpha = o.bg === 'transparent';
+  const svg = frameSVG(p, g, { quality: 'full', exporting: true, assets: assetURL, transitions: o.transitions ?? true, outW: w, outH: h, alpha });
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  if (cv.width !== w || cv.height !== h || !cv.getContext('2d')) throw new Error('Este dispositivo não consegue criar uma imagem de ' + w + '×' + h + '. Reduza a resolução.');
   await svgToCanvas(svg, cv, w, h);
-  const blob = await new Promise<Blob>((res, rej) => cv.toBlob((b) => b ? res(b) : rej(new Error('Falha ao codificar PNG')), 'image/png'));
-  return { blob, name: `${safeName(p.name)}-q${g + 1}.png`, details: [`PNG do quadro global ${g + 1} (${w}×${h}) com câmara, íris, efeitos da cena e parallax`] };
+  const blob = await new Promise<Blob>((res, rej) => cv.toBlob((b) => b && b.size > 0 ? res(b) : rej(new Error('O navegador não conseguiu codificar um PNG de ' + w + '×' + h + '. Reduza a resolução.')), 'image/png'));
+  return { blob, name: `${safeName(p.name)}-q${g + 1}-${w}x${h}${alpha ? '-transparente' : ''}.png`, details: [`PNG do quadro global ${g + 1} (${w}×${h})`, alpha ? 'Fundo transparente (canal alfa): sai só o que foi desenhado.' : 'Fundo original da composição.', 'Vetores e textos rasterizados diretamente nesta resolução, com câmara, íris, efeitos da cena e parallax. Sem guias nem controlos do editor.'] };
 }
 export async function exportStillSVG(p: Project, g: number): Promise<{ blob: Blob; name: string; details: string[] }> {
   const svg = '<?xml version="1.0" encoding="UTF-8"?>\n' + frameSVG(p, g, { quality: 'full', exporting: true, assets: assetURL, transitions: false });

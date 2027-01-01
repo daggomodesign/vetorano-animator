@@ -69,3 +69,30 @@
  .studio .editColumn>.textAnimSheet{grid-area:1/2/5/3!important;position:relative!important;inset:auto!important;width:auto!important;z-index:6;max-height:none!important;height:auto;min-height:0;border-width:0 0 0 1px}
  .studio .textAnimSheet .sheetBody{flex:1;min-height:0;overflow:auto}
 }
+
+/* ───── 1.0.1: Design Studio e objetos de apresentação (mesma linguagem visual do editor) ───── */
+.designBadge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;max-width:42vw;overflow:hidden}
+.designBadge small{color:var(--mute);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.designBadge .designDot{width:8px;height:8px;border-radius:50%;background:#16a34a;flex:none}
+.designBadge[aria-pressed="false"] .designDot{background:var(--mute)}
+@media (max-width:640px){.designBadge small{display:none}}
+.designPresets,.presGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.designPreset,.presItem{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;cursor:pointer;background:var(--panel)}
+.designPreset.on,.presItem.on{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.designPreset input,.presItem input{position:absolute;opacity:0;pointer-events:none}
+.designPreset strong,.presItem strong{display:block;font-size:13px}
+.designPreset small,.presItem small{display:block;color:var(--mute);font-size:11.5px;line-height:1.3}
+.dpBox{width:58px;height:58px;flex:none;display:grid;place-items:center}
+.dpBox i{display:grid;place-items:center;border:1.5px solid var(--text);border-radius:2px;background:var(--panel2)}
+.dpBox b{display:block;background:#16a34a;opacity:.55}
+.presIcon{width:40px;height:30px;flex:none}
+.presForm{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.presForm label{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--mute);min-width:0}
+.presForm label:has(input[type=text]),.presForm label:nth-child(2),.presForm label:nth-child(3){grid-column:1/-1}
+.presForm .inp{min-height:36px}
+.presForm input[type=range]{width:100%;min-height:32px}
+.presColors{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.presColors input[type=color]{width:36px;height:36px;padding:2px;border:1px solid var(--line);border-radius:3px;background:var(--panel)}
+.home-design .ic,.home-design svg{color:#16a34a}
+.designBadge .dsShort{display:none}
+@media (max-width:640px){.designBadge .dsLong{display:none}.designBadge .dsShort{display:inline}.designBadge{max-width:none;flex:none}}

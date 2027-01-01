@@ -8,6 +8,8 @@ import { TOOLS } from './Toolbar';
 import { copyLook, pasteLook } from './styleMenu';
 import { objToGroup, toGroupProblem } from '../core/layers';
 import { goLab } from '../lab/store';
+import { useGuides } from '../design/DesignUI';
+import { designOf, guidesFor } from '../design/presets';
 
 type Item = { label: string; keys?: string; on?: boolean; off?: boolean; danger?: boolean; run: () => unknown } | null;
 type Menu = { name: string; items: Item[] };
@@ -24,7 +26,7 @@ export function fitView() {
 const PANEL_ITEMS: [Panel, string][] = [['layers', 'Camadas'], ['props', 'Propriedades'], ['rig', 'Rigging'], ['proj', 'Projeto']];
 
 function useMenus(): Menu[] {
-  const S = useUI(), project = S.project!, shot = shotOf(project, S.shotId);
+  const S = useUI(), project = S.project!, shot = shotOf(project, S.shotId); const G = useGuides();
   const pen = S.penActive, none = !S.sel.length || pen, drawing = S.mode === 'draw';
   const snap = (p: Partial<typeof S.snap>) => S.set({ snap: { ...S.snap, ...p } });
   const startNew = async () => { await S.closeProject(); if (!useApp.getState().project) S.openDialog('new'); };
@@ -62,6 +64,7 @@ function useMenus(): Menu[] {
       null,
       { label: 'Acervo: objetos, cenários e efeitos…', on: S.sheet === 'acervo', off: pen, run: () => S.set({ sheet: S.sheet === 'acervo' ? null : 'acervo' }) },
       { label: 'Elenco e movimentos…', on: S.sheet === 'elenco', off: pen, run: () => S.set({ sheet: S.sheet === 'elenco' ? null : 'elenco' }) },
+      { label: 'Objetos de apresentação (experimental)…', off: pen, run: () => S.set({ playing: false, dialog: 'present' }) },
       null,
       { label: 'Importar SVG / projeto…', run: () => S.set({ playing: false, dialog: 'import' }) },
     ] },
@@ -76,6 +79,7 @@ function useMenus(): Menu[] {
       { label: 'Guias inteligentes', on: S.snap.smart, run: () => snap({ smart: !S.snap.smart }) },
       { label: 'Réguas', on: S.snap.rulers, run: () => snap({ rulers: !S.snap.rulers }) },
       { label: 'Onion skin', on: S.onion.on, run: () => S.set({ onion: { ...S.onion, on: !S.onion.on } }) },
+      ...(designOf(project) ? [null, { label: 'Guias do Design Studio', on: G.on, run: () => G.toggle() }, ...guidesFor(project).map((g): Item => ({ label: '   ' + g.label, on: G.on && !G.hidden.includes(g.id), run: () => G.flip(g.id) }))] : []),
       null,
       { label: 'Modo leve (pré-visualização)', on: S.settings.quality === 'light', run: () => S.setSettings({ quality: S.settings.quality === 'light' ? 'full' : 'light' }) },
       { label: 'Canvas sem distrações', run: () => S.set({ zen: true }) },

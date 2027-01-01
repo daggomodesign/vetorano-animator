@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { PRESETS, TEMPLATES, blankProject } from '../content/projects';
 import { createFromTemplate, persistNew } from './Manager';
 import { bytesFmt, download, uid } from '../core/util';
-import { Cancelled, exactPlan, hasSound, exportGIF, exportNative, exportPNGZip, exportStillPNG, exportStillSVG, exportSvgAnimated, exportVideo, exportWebP, nOut, outSize, pickMime, safeName, scopeRange, smilSupport, verifyBlob, videoMimes, webpSupported, type ExportCfg, type Scope } from '../io/export';
+import { Cancelled, exactPlan, hasSound, exportGIF, exportNative, exportPNGZip, exportStillPNG, exportStillSVG, stillSize, exportSvgAnimated, exportVideo, exportWebP, nOut, outSize, pickMime, safeName, scopeRange, smilSupport, verifyBlob, videoMimes, webpSupported, type ExportCfg, type Scope } from '../io/export';
 import { flatShots, totalFrames, newObj } from '../engine/scene';
 import { parseProject } from '../io/native';
 import { importSVG } from '../io/svgimport';
@@ -18,6 +18,9 @@ import { registerAsset, assetsOf } from '../io/assets';
 import { shotOf } from '../core/ops';
 import type { Project } from '../core/types';
 import DocsModal from './Docs';
+import { DesignWizard } from '../design/DesignUI';
+import { PresentDialog } from '../present/PresentUI';
+import { designOf } from '../design/presets';
 import StudyGuide from './StudyGuide';
 import { SettingsModal } from './Settings';
 
@@ -54,18 +57,22 @@ export function NewProjectWizard({ onClose, arg }: { onClose: () => void; arg?: 
 type Fmt = 'gif' | 'mp4' | 'webm' | 'webp' | 'png1' | 'png' | 'svg1' | 'svg' | 'svgdata' | 'native';
 export function ExportWizard({ onClose }: { onClose: () => void }) {
   const S = useUI(); const p = S.project!; const [step, setStep] = useState(0);
-  const [scope, setScope] = useState<Scope>('shot'); const [fmt, setFmt] = useState<Fmt>('png'); const [height, setHeight] = useState<ExportCfg['height']>(480); const [fps, setFps] = useState([12,15,24,25,30,48,60].includes(p.fps)?p.fps:24); const [quality, setQuality] = useState<'low' | 'med' | 'high'>('med'); const [audio, setAudio] = useState(hasSound(p)); const [trans, setTrans] = useState(true); const [svgStep, setSvgStep] = useState(2);
+  const [scope, setScope] = useState<Scope>('shot'); const [fmt, setFmt] = useState<Fmt>(designOf(p) ? 'png1' : 'png');
+  const [pngRes, setPngRes] = useState<'stage' | '2x' | '720' | '1080' | '2160' | 'custom'>(designOf(p) ? 'stage' : '1080'); const [pngW, setPngW] = useState(p.width); const [pngH, setPngH] = useState(p.height); const [pngBg, setPngBg] = useState<'original' | 'transparent'>('original'); const [height, setHeight] = useState<ExportCfg['height']>(480); const [fps, setFps] = useState([12,15,24,25,30,48,60].includes(p.fps)?p.fps:24); const [quality, setQuality] = useState<'low' | 'med' | 'high'>('med'); const [audio, setAudio] = useState(hasSound(p)); const [trans, setTrans] = useState(true); const [svgStep, setSvgStep] = useState(2);
   const [prog, setProg] = useState({ d: 0, n: 1, msg: '' }); const [res, setRes] = useState<any>(null); const [err, setErr] = useState(''); const abort = useRef<AbortController | null>(null);
   const [exact, setExact] = useState<{ mp4: boolean; webm: boolean }>({ mp4: false, webm: false }); useEffect(() => { let on = true; const c = { height, fps, quality, audio, transitions: trans, g0: 0, g1: 1, label: '' } as ExportCfg; Promise.all([exactPlan(p, c, 'mp4'), exactPlan(p, c, 'webm')]).then(([a, b]) => { if (on) setExact({ mp4: !!a, webm: !!b }); }); return () => { on = false; }; /* eslint-disable-next-line */ }, [height, fps, quality, audio]);
   const mp4 = exact.mp4 || !!pickMime('mp4', false), webm = exact.webm || !!pickMime('webm', false), webp = webpSupported();
   const rng = scopeRange(p, scope, S.shotId); const cfg: ExportCfg = { height, fps, quality, audio, transitions: trans, ...rng };
   const n = nOut(cfg, p), sz = outSize(p, height), est = (n * sz.w * sz.h * 0.2) / 1e6;
+  const ar = p.width / p.height, stillReq = pngRes === 'stage' ? { width: p.width, height: p.height } : pngRes === '2x' ? { width: p.width * 2, height: p.height * 2 } : pngRes === 'custom' ? { width: pngW, height: pngH } : { height: Number(pngRes) };
+  const still = stillSize(p, stillReq), stillBad = fmt === 'png1' && !!still.error;
+  const curStill = flatShots(p).find((x) => x.shot.id === S.shotId);
   const formats: [Fmt, string, boolean, string][] = [
     ['mp4', exact.mp4 ? 'MP4 (H.264) — quadro a quadro' : 'MP4 (H.264) — gravação em tempo real', mp4, exact.mp4 ? t('Codificação exata: nenhum quadro se perde, mesmo num aparelho lento.') : mp4 ? t('Suportado por este navegador.') : t('Indisponível neste navegador → use «Sequência PNG + WAV + manifesto» e o script FFmpeg incluído.')],
     ['webm', exact.webm ? 'WebM (VP9) — quadro a quadro' : 'WebM (VP8/VP9) — gravação em tempo real', webm, exact.webm ? t('Codificação exata: nenhum quadro se perde, mesmo num aparelho lento.') : webm ? t('Suportado.') : t('Indisponível.')],
     ['gif', 'GIF animado (sem áudio)', true, t('256 cores · repetição contínua · sem transparência')],
     ['webp', 'WebP animado (sem áudio)', webp, webp ? t('Codificação por quadro + multiplexador próprio.') : t('Este navegador não codifica WebP.')],
-    ['png1', 'PNG — imagem do quadro atual', true, t('Imagem PNG nítida de um único quadro com câmara, íris e efeitos de cena.')],
+    ['png1', 'PNG — imagem do quadro selecionado', true, t('Quadro selecionado na timeline, com fundo original ou transparente e resolução à escolha (até 8192 px). Sem guias nem controlos do editor.')],
     ['png', 'Sequência PNG + áudio WAV + manifesto + scripts MP4 (recomendado)', true, t('Exato quadro a quadro; inclui converter.sh/.bat para obter MP4 com FFmpeg.')],
     ['svg1', 'SVG estático — vetores do quadro atual', true, t('Vetores puros editáveis no quadro atual (inclui máscaras e texto).')],
     ['svg', 'SVG animado (SMIL) — plano atual', true, smilSupport() ? t('SMIL suportado neste navegador; outros visualizadores (Inkscape, Illustrator) podem não reproduzir.') : t('SMIL não detetado aqui — o ficheiro funciona em navegadores com SMIL.')],
@@ -85,7 +92,7 @@ export function ExportWizard({ onClose }: { onClose: () => void }) {
       const shot = shotOf(p, S.shotId);
       const curF = flatShots(p).find((x) => x.shot.id === S.shotId), gNow = (curF?.start ?? 0) + S.frame;
       switch (fmt) {
-        case 'png1': out = await exportStillPNG(p, gNow, height); vk = 'png1'; break;
+        case 'png1': out = await exportStillPNG(p, gNow, { ...stillReq, bg: pngBg, transitions: trans }); vk = 'png1'; break;
         case 'svg1': out = await exportStillSVG(p, gNow); vk = 'svg'; break;
         case 'mp4': case 'webm': out = await exportVideo(p, cfg, fmt, pg, sig); vk = fmt; break;
         case 'gif': out = await exportGIF(p,cfg,pg,sig); vk='gif'; break;
@@ -102,7 +109,7 @@ export function ExportWizard({ onClose }: { onClose: () => void }) {
   };
   const mode = S.settings.quality;
   return (
-    <Modal title={t('Exportar')} onClose={() => { abort.current?.abort(); onClose(); }} wide footer={step === 0 ? <Btn pri onClick={() => setStep(1)}>{t('Seguinte')}</Btn> : step === 1 ? <><Btn onClick={() => setStep(0)}>{t('Voltar')}</Btn><Btn pri onClick={run} icon="export">{t('Exportar agora')}</Btn></> : step === 2 ? <Btn dan onClick={() => abort.current?.abort()}>{t('Cancelar')}</Btn> : <>{res && <Btn onClick={() => download(res.blob, res.name)} icon="export">{t('Descarregar novamente')}</Btn>}<Btn pri onClick={onClose}>{t('Fechar')}</Btn></>}>
+    <Modal title={t('Exportar')} onClose={() => { abort.current?.abort(); onClose(); }} wide footer={step === 0 ? <Btn pri onClick={() => setStep(1)}>{t('Seguinte')}</Btn> : step === 1 ? <><Btn onClick={() => setStep(0)}>{t('Voltar')}</Btn><Btn pri onClick={run} icon="export" disabled={stillBad}>{t('Exportar agora')}</Btn></> : step === 2 ? <Btn dan onClick={() => abort.current?.abort()}>{t('Cancelar')}</Btn> : <>{res && <Btn onClick={() => download(res.blob, res.name)} icon="export">{t('Descarregar novamente')}</Btn>}<Btn pri onClick={onClose}>{t('Fechar')}</Btn></>}>
       <div className="lbl" style={{ marginBottom: 6 }}>{t('Passo')} {Math.min(step + 1, 3)}/3 — {[t('O quê e em que formato'), t('Definições'), t('A renderizar…'), t('Resultado')][step]}</div>
       {step === 0 && <div className="grid gap-3">
         <Field label={t('Âmbito')}><Seg value={scope} opts={[['shot', t('Plano atual')], ['scene', t('Cena atual')], ['all', t('Episódio completo')]]} onChange={setScope} /></Field>
@@ -111,9 +118,25 @@ export function ExportWizard({ onClose }: { onClose: () => void }) {
         <div className="lbl">{t('Sem exportação em lote: cada exportação produz um único ficheiro/pacote a partir do âmbito escolhido. O projeto original não é alterado.')}</div>
       </div>}
       {step === 1 && <div className="grid gap-3">
-        {['mp4', 'webm', 'webp', 'gif', 'png', 'png1'].includes(fmt) && <>
+        {fmt === 'png1' && <>
+          <div className="lbl">{t('Quadro')} {S.frame + 1} {t('do plano')} «{curStill?.shot.name}» · {t('quadro global')} {(curStill?.start ?? 0) + S.frame + 1}</div>
+          <Field label={t('Fundo')}><Seg value={pngBg} opts={[['original', t('Fundo original')], ['transparent', t('Transparente')]]} onChange={setPngBg} /></Field>
+          <Field label={t('Resolução')}><select className="inp" aria-label={t('Resolução')} style={{ minHeight: 40 }} value={pngRes} onChange={(e) => setPngRes(e.target.value as any)}>
+            <option value="stage">{t('Tamanho do projeto')} ({p.width}×{p.height})</option><option value="2x">2× ({p.width * 2}×{p.height * 2})</option>
+            <option value="720">720p</option><option value="1080">1080p</option><option value="2160">2160p (4K)</option><option value="custom">{t('Personalizada…')}</option></select></Field>
+          {pngRes === 'custom' && <div className="row" style={{ gap: 8 }}>
+            <Field label={t('Largura (px)')}><input className="inp" type="number" inputMode="numeric" min={16} max={8192} value={pngW} onChange={(e) => { const v = Math.round(Number(e.target.value) || 0); setPngW(v); setPngH(Math.round(v / ar)); }} /></Field>
+            <Field label={t('Altura (px)')}><input className="inp" type="number" inputMode="numeric" min={16} max={8192} value={pngH} onChange={(e) => { const v = Math.round(Number(e.target.value) || 0); setPngH(v); setPngW(Math.round(v * ar)); }} /></Field>
+          </div>}
+          <div className="lbl">{still.w}×{still.h} px · {(still.w * still.h / 1e6).toFixed(1)} MP · {t('a proporção do palco é mantida para preservar o enquadramento')}</div>
+          {still.error && <div className="lbl" role="alert" style={{ color: 'var(--danger)', fontWeight: 700 }}>{t(still.error)}</div>}
+          {still.warn && <div className="lbl" style={{ color: 'var(--warn)' }}>{t(still.warn)}</div>}
+          <label className="row"><input type="checkbox" checked={trans} onChange={(e) => setTrans(e.target.checked)} />{t('Incluir transições entre planos')}</label>
+          <div className="lbl">{t('Os vetores e textos são desenhados de novo nesta resolução (não é uma ampliação). Guias, seleção e réguas nunca entram no ficheiro.')}</div>
+        </>}
+        {['mp4', 'webm', 'webp', 'gif', 'png'].includes(fmt) && <>
           <Field label={t('Resolução')}><select className="inp" aria-label={t('Resolução')} style={{minHeight:40}} value={height} onChange={e=>setHeight(Number(e.target.value) as ExportCfg['height'])}>{[480,720,1080].map(h=><option key={h} value={h}>{h}p</option>)}</select></Field>
-          {fmt !== 'png1' && <Field label="FPS"><select className="inp" aria-label="FPS" style={{minHeight:40}} value={fps} onChange={e=>setFps(Number(e.target.value))}>{[12,15,24,25,30,48,60].map(f=><option key={f} value={f}>{f}</option>)}</select></Field>}
+          {<Field label="FPS"><select className="inp" aria-label="FPS" style={{minHeight:40}} value={fps} onChange={e=>setFps(Number(e.target.value))}>{[12,15,24,25,30,48,60].map(f=><option key={f} value={f}>{f}</option>)}</select></Field>}
           {fmt!=='gif' && <Field label={t('Qualidade')}><Seg value={quality} opts={[['low', t('Baixa')], ['med', t('Média')], ['high', t('Alta')]]} onChange={setQuality} /></Field>}
           {hasSound(p) && !['webp','gif'].includes(fmt) && <label className="row"><input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />{t('Incluir áudio')}</label>}
           <label className="row"><input type="checkbox" checked={trans} onChange={(e) => setTrans(e.target.checked)} />{t('Incluir transições entre planos')}</label>
@@ -278,6 +301,8 @@ export function Dialogs() {
   if (d === 'docs') return <DocsModal onClose={close} />;
   if (d === 'study' && S.project) return <StudyGuide />;
   if (d === 'settings') return <SettingsModal onClose={close} />;
+  if (d === 'design') return <DesignWizard onClose={close} />;
+  if (d === 'present' && S.project) return <PresentDialog onClose={close} />;
   return null;
 }
 void [Num, flatShots, assetsOf, safeName, videoMimes];

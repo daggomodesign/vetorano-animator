@@ -1,0 +1,96 @@
+{
+  "when": "2026-12-31T09:55:00.744Z",
+  "results": [
+    {
+      "ok": true,
+      "name": "PNG: fundo original, resolução 2× e píxeis",
+      "msg": "original 1280×720 (canto vermelho opaco, centro azul) · transparente (canto alfa 0) · personalizada 3000×1688 · 9000 px recusado: «Resolução demasiado grande: o máximo é 8192 px por lado.»"
+    },
+    {
+      "ok": true,
+      "name": "PNG: nitidez vetorial (4× desenhado de novo, não ampliado)",
+      "msg": "0 píxeis de transição na borda a 800 px (um bitmap ampliado 4× teria ~8)"
+    },
+    {
+      "ok": true,
+      "name": "PNG: guias do banner nunca entram na exportação",
+      "msg": "2560×1440 totalmente branco: sem linhas nem etiquetas de guias"
+    },
+    {
+      "ok": true,
+      "name": "PNG: objetos de apresentação e animação no quadro escolhido",
+      "msg": "barra 1 no quadro 0 = fundo 247,245,239 · no quadro 60 = 47,111,237"
+    },
+    {
+      "ok": true,
+      "name": "PNG: imagem recortada pela moldura",
+      "msg": "dentro: imagem · fora (imagem ampliada 2×): fundo branco"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: criar banner no Design Studio com guias",
+      "msg": "5 guias (TV, PC, tablet, celular, área segura), pointer-events=none"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: guias não bloqueiam a seleção de objetos",
+      "msg": "selecionado: Nome do canal"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: desligar e ligar guias pelo botão Design Studio",
+      "msg": "desligadas → 0 nós; ligadas → visíveis"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: inserir gráfico de barras animado pelo menu Inserir",
+      "msg": "gráfico selecionado; 8 objetos com chaves"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: editar valores do gráfico no painel",
+      "msg": "3 barras após editar"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: inserir moldura e substituir a imagem",
+      "msg": "imagem 2×1 a cobrir a moldura (640×320); 2 ativos no projeto (original mantido)"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: exportar PNG transparente com resolução personalizada pela interface",
+      "msg": "Meu_design-q1-1000x563-transparente.png — 1000×563 RGBA; 20000 px bloqueado («Resolução demasiado grande: o máximo é 8192 px por lado.»)"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: gravar, fechar e reabrir o design",
+      "msg": "meta.design=yt-banner; 2 objetos de apresentação; 6 faixas animadas"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: plano de exemplos animados e reprodução",
+      "msg": "Exemplos de apresentação:4"
+    },
+    {
+      "ok": true,
+      "name": "Desktop: abrir projeto anterior (template) continua a funcionar",
+      "msg": "«Ciclo de caminhada» aberto sem guias nem distintivo de design"
+    },
+    {
+      "ok": true,
+      "name": "Toque: criar thumbnail no Design Studio",
+      "msg": "editor aberto com guias e botão Design Studio visível"
+    },
+    {
+      "ok": true,
+      "name": "Toque: menu das guias e inserção de moldura",
+      "msg": "menu com guias por item; moldura inserida e selecionada por toque"
+    },
+    {
+      "ok": true,
+      "name": "Toque: arrastar o objeto no palco",
+      "msg": "x 640 → 811"
+    }
+  ],
+  "pageErrors": []
+}

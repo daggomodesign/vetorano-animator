@@ -18,6 +18,7 @@ import { styleMenu } from './styleMenu';
 import { fontAvailable } from '../io/fonts';
 import { customFont } from '../engine/fonts';
 import { fileToDataURL, addAssetFromDataURL } from '../io/assets';
+import { PresentProps } from '../present/PresentUI';
 import { FontPicker } from './FontPicker';
 import { CinePanel } from './CinePanel';
 import { SceneFxPanel } from './SceneFxPanel';
@@ -203,6 +204,7 @@ export default function PropsPanel() {
       {drawSafe && <div className="drawSafeBanner slim" role="status"><span>{t('Modo Desenho: ajusta a arte sem criar keyframes.')}</span></div>}
       {r && o ? <>
         {ids.length === 1 && <LabProps />}
+        {ids.length === 1 && <PresentProps />}
         <Section title={t('Objeto')} open icon="props">
           <LiveText label={t('Nome')} value={o.name} onLive={(v) => E.apply((sh) => { for (const id of ids) { const x = objOf(sh, id); if (x) x.name = v; } })} />
           <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 4 }}>

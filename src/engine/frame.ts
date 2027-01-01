@@ -11,7 +11,7 @@ import { heldFrame, lookAt, tileDefs } from './look';
 import { mixOf, transLen, type Mix, type Side } from './mix';
 import { f2 } from './geom';
 
-export type FrameOpts = Omit<RenderOpts, 'W' | 'H'> & { transitions?: boolean; outW?: number; outH?: number; /** palco de edição: sem câmara, íris nem linguagem visual, só a mistura dos planos */ flat?: boolean; /** palco de edição: aplica a velocidade das camadas em relação à câmara */ par?: boolean; /** palco de edição: mostra os efeitos da cena */ sfx?: boolean; /** só durante a reprodução num aparelho que não acompanha: sem halo, desfoque nem desvio de cor. Parado e exportado, nunca. */ lite?: boolean; /** desvio passageiro da câmara, para ver a profundidade sem gravar nada */ nudge?: [number, number] | null };
+export type FrameOpts = Omit<RenderOpts, 'W' | 'H'> & { transitions?: boolean; /** 1.0.1: sem o fundo do plano (PNG com transparência) */ alpha?: boolean; outW?: number; outH?: number; /** palco de edição: sem câmara, íris nem linguagem visual, só a mistura dos planos */ flat?: boolean; /** palco de edição: aplica a velocidade das camadas em relação à câmara */ par?: boolean; /** palco de edição: mostra os efeitos da cena */ sfx?: boolean; /** só durante a reprodução num aparelho que não acompanha: sem halo, desfoque nem desvio de cor. Parado e exportado, nunca. */ lite?: boolean; /** desvio passageiro da câmara, para ver a profundidade sem gravar nada */ nudge?: [number, number] | null };
 export interface Plate { pre: string; shot: Shot; f: number; ev: Evald; bg: string; cam: string; warp: string; /** primitivas do filtro do plano inteiro */ filter: string; defs: string; iris: { d: string; ci: CamIris } | null; over: string }
 export interface Composite { W: number; H: number; A?: Plate; B: Plate; mix?: Mix; flat: boolean }
 
@@ -46,12 +46,12 @@ export const irisSVG = (p: Plate, W: number, H: number) => { if (!p.iris) return
 export const contentOpts = (p: Plate, o: FrameOpts, W: number, H: number): RenderOpts => ({ ...o, W, H, pre: p.pre, ...(o.tint === undefined ? { parallaxCam: o.flat && !o.par ? p.shot.cam : p.ev.cam, parallaxRef: p.shot.cam } : {}) });
 const attrStr = (a: Record<string, string>) => Object.entries(a).map(([k, v]) => ` ${k}="${v}"`).join('');
 function plateSVG(p: Plate, o: FrameOpts, W: number, H: number): string {
-  const bg = `<rect width="${W}" height="${H}" fill="${p.bg}"/>`, content = contentSVG(p.ev, contentOpts(p, o, W, H)), body = `${bg}<g${p.warp ? ` transform="${p.warp}"` : ''}><g${p.cam ? ` transform="${p.cam}"` : ''}>${content}</g></g>`;
+  const bg = o.alpha ? '' : `<rect width="${W}" height="${H}" fill="${p.bg}"/>`, content = contentSVG(p.ev, contentOpts(p, o, W, H)), body = `${bg}<g${p.warp ? ` transform="${p.warp}"` : ''}><g${p.cam ? ` transform="${p.cam}"` : ''}>${content}</g></g>`;
   const wrap = p.filter || p.iris ? `<g${p.iris ? ` clip-path="url(#${p.pre}iris)"` : ''}><g${p.filter ? ` filter="url(#${p.pre}pf)"` : ''}>${body}</g></g>` : body; return wrap + irisSVG(p, W, H) + p.over;
 }
 /** Quadro completo do episódio, pronto a guardar ou a rasterizar. */
 export function frameSVG(project: Project, g: number, o: FrameOpts, current?: Evald): string {
-  const W = project.width, H = project.height, c = composeFrame(project, g, o, current); if (!c) return svgWrap(W, H, `<rect width="${W}" height="${H}" fill="#fff"/>`, o.outW ?? W, o.outH ?? H);
+  const W = project.width, H = project.height, c = composeFrame(project, g, o, current); if (!c) return svgWrap(W, H, o.alpha ? '' : `<rect width="${W}" height="${H}" fill="#fff"/>`, o.outW ?? W, o.outH ?? H);
   const { A, B, mix } = c, sb = sideAttrs(mix?.b, 'mxb', W, H), sa = sideAttrs(mix?.a, 'mxa', W, H); let defs = plateDefs(B, W, H) + sb.defs, body = '';
   const put = (p: Plate, a: Record<string, string>) => (a.display === 'none' ? '' : `<g${attrStr(a)}>${plateSVG(p, o, W, H)}</g>`);
   if (A && mix) { defs += plateDefs(A, W, H) + sa.defs + (mix.defs ?? ''); const a = put(A, sa.attrs), b = put(B, sb.attrs), mid = mix.between ?? ''; body = (mix.aTop ? b + mid + a : a + mid + b) + (mix.over ?? ''); } else body = plateSVG(B, o, W, H);

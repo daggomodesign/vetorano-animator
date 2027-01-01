@@ -22,6 +22,7 @@ import { IBtn } from './widgets';
 import { t } from '../i18n';
 import { MenuBar, StatusBar, fitView } from './MenuBar';
 import { Ic } from './Icons';
+import { DesignBadge } from '../design/DesignUI';
 import { ColorDockProvider, ColorDockSlot } from './ColorDock';
 import { flatShots, evalShot } from '../engine/scene';
 import { clearPreviewCache } from '../engine/scene';
@@ -179,6 +180,7 @@ export default function Studio() {
     { label: t('Guardar e voltar aos projetos'), icon: 'left', run: () => S.closeProject() },
     { label: t('Guardar + ponto de restauro'), icon: 'save', run: () => S.saveNow(t('Ponto manual')) }, { label: t('Versões e recuperação…'), icon: 'undo', run: () => S.openDialog('recover', { id: project.id }) },
     { label: t('Exportar…'), icon: 'export', sep: true, run: () => S.set({ playing: false, dialog: 'export' }) }, { label: t('Importar SVG / projeto…'), icon: 'import', run: () => S.set({ playing: false, dialog: 'import' }) }, { label: t('Creator Lab…'), icon: 'lab', sep: true, run: () => goLab() }, { label: t('Acervo: objetos, cenários e efeitos…'), icon: 'lib', run: () => S.set({ sheet: 'acervo', panelOpen: wide && S.panelOpen }) }, { label: t('Elenco e movimentos…'), icon: 'chars', run: () => S.set({ sheet: 'elenco', panelOpen: wide && S.panelOpen }) },
+    { label: t('Objetos de apresentação (experimental)…'), icon: 'sparkle', run: () => S.set({ playing: false, dialog: 'present' }) },
     { label: t('Rever animação completa'), icon: 'play', sep: true, run: reviewEpisode },
     ...(studying ? [{ label: t('Estudar o curta'), icon: 'film', run: () => { if (S.penActive) return S.toast(t('Termine o caminho primeiro.')); S.set({ playing: false, dialog: 'study' }); } }] : []),
     { label: t('Preferências…'), icon: 'props', sep: true, run: () => S.openDialog('settings') }, { label: t('Manual…'), icon: 'help', run: () => S.openDialog('docs') }, { label: t('Tutorial interativo'), icon: 'info', run: () => (S.setSettings({ learn: true }), S.set({ tutorial: 0 })) },
@@ -218,7 +220,7 @@ export default function Studio() {
       <button className="editor-brand" aria-label={t('Gestor de projetos')} title={t('Voltar ao estúdio')} onClick={() => S.closeProject()}><FoxMark size={wide ? 22 : 27} />{!wide && <span>Vetorano <em>Animator</em></span>}</button>
       {wide && <><Menus /><i className="editor-divider" /><button className="crumb" onClick={() => S.closeProject()}>{t('Projetos')}</button><i className="crumbSep" aria-hidden="true">/</i></>}
       <button className="project-name" aria-label={t('Nome do projeto')} title={project.name} onClick={async () => { const name = await askName(t('Nome do projeto'), project.name); if (name) S.mutate('Renomear projeto', p => { p.name = name; }); }}>{project.name}</button>
-      {!wide && shotPicker}
+      <DesignBadge />{!wide && shotPicker}
       <div className="editor-actions">
         <span className="editor-save-state"><i className={S.dirty ? 'unsaved' : ''} />{t(S.saving ? 'A guardar…' : S.dirty ? 'Alterado' : 'Guardado')}</span>
         <IBtn icon="undo" label={t('Desfazer (Ctrl+Z)')} onClick={() => S.doUndo()} disabled={S.penActive?!S.penCount:!S.undo.length} sm />

@@ -41,7 +41,7 @@ function ShotsPanel() {
   const ren = async (cur0: string, cb: (n: string) => void) => { const n = await askName(t('Nome'), cur0); if (n) cb(n); };
   return (
     <div>
-      {S.mode === 'compose' && <div className="row" style={{ padding: 8, flexWrap: 'wrap' }}><Btn sm icon="lib" onClick={() => S.set({ sheet: 'acervo' })}>{t('Acervo: objetos, cenários e efeitos…')}</Btn><Btn sm icon="lab" onClick={() => goLab()}>Creator Lab</Btn></div>}
+      {S.mode === 'compose' && <div className="row" style={{ padding: 8, flexWrap: 'wrap' }}><Btn sm icon="lib" onClick={() => S.set({ sheet: 'acervo' })}>{t('Acervo: objetos, cenários e efeitos…')}</Btn><Btn sm icon="sparkle" onClick={() => S.set({ playing: false, dialog: 'present' })}>{t('Objetos de apresentação…')}</Btn><Btn sm icon="lab" onClick={() => goLab()}>Creator Lab</Btn></div>}
       <Section title={t('Cenas e planos')} open icon="scene">
         {project.scenes.map((sc) => (
           <div key={sc.id} style={{ border: '1px solid var(--line)', borderRadius: 4 }}>

@@ -1,4 +1,2 @@
-99524b40bc39c23055156b7289d71c78b8a8e66f77a75dc7e0ab9d63be440f9d  Vetorano-Animator-1.0.0-dist.zip
-10dd1fbb40810a6035e5595c1a6a87fc0d93e5151cfa197e0b0e1e017a6b668c  Vetorano-Animator-1.0.0-offline.html
-06fb62d8b73198b50f1c7ea4fd5b617ac555221394613a63db3654694b4f01fe  Vetorano-Animator-1.0.0-projeto.zip
-275d2ef5b6d7ad3a40d14737b29dea2c90503290b0c528a4f640502fe296db08  vetorano-animator-1.0.0.patch
+9a44279f18eb3010d814bea6a87df0c4f110bb8ef74f5372375358283f8494bd  Vetorano-Animator-1.0.1-offline.html
+bf897a40a4015974c6bb6c59004f626c5120ba24e96c288adfbcde47808df414  ../dist/index.html
